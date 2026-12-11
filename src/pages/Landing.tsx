@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ActivationOfferDialog } from '../components/landing/ActivationOfferDialog';
 import { LandingHeader } from '../components/landing/LandingHeader';
 import { HeroSection } from '../components/landing/HeroSection';
 import { FloatingFeatureCards } from '../components/landing/FloatingFeatureCards';
@@ -111,6 +112,7 @@ export default function Landing() {
       </div>
 
       {/* Interactive Modals */}
+      <ActivationOfferDialog />
       <DemoModal 
         isOpen={isDemoModalOpen} 
         onClose={() => setIsDemoModalOpen(false)} 
