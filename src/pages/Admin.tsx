@@ -812,8 +812,8 @@ export default function AdminPanel() {
                        <h3 className="text-lg font-semibold text-white mb-4">Planos de Pagamento Activos</h3>
                        <div className="space-y-4">
                           {([
-                            { id: 'loyalty' as const, name: 'Bella PDV Pro Completo — Fidelidade', price: '39,90', detail: 'R$ 39,90/mês por 12 meses • Total R$ 478,80 • 15 dias de teste grátis' },
-                            { id: 'monthly' as const, name: 'Bella PDV Pro Completo — Sem fidelidade', price: '89,90', detail: 'R$ 89,90/mês • Sem permanência mínima • 15 dias de teste grátis' }
+                            { id: 'loyalty' as const, name: 'Bella PDV Pro Completo — Fidelidade', price: '39,90', detail: 'R$ 39,90/mês por 12 meses • Total R$ 478,80 • 30 dias de teste grátis' },
+                            { id: 'monthly' as const, name: 'Bella PDV Pro Completo — Sem fidelidade', price: '89,90', detail: 'R$ 89,90/mês • Sem permanência mínima • 30 dias de teste grátis' }
                           ]).map(plan => (
                             <div key={plan.id} className="flex justify-between items-center gap-4 pb-4 border-b border-white/5">
                               <div className="min-w-0">

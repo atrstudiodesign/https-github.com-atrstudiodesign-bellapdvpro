@@ -416,7 +416,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                      onClick={() => openDemoModal('Barra de Navegação Superior')}
                      className="hidden sm:flex px-2.5 py-1 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 hover:opacity-90 text-slate-950 font-black text-[11px] shadow-sm items-center gap-1 transition-transform hover:scale-105 active:scale-95 cursor-pointer"
                    >
-                     <span>Desbloquear 15 Dias Grátis</span>
+                     <span>Desbloquear 30 Dias Grátis</span>
                      <ArrowRight className="w-3 h-3" />
                    </button>
                  </div>
@@ -634,7 +634,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
               className="px-4 py-2.5 rounded-full bg-gradient-to-r from-cyan-400 via-[#087CFF] to-[#8545FF] text-slate-950 font-extrabold text-xs shadow-[0_0_25px_rgba(0,217,255,0.4)] flex items-center gap-2 hover:scale-105 active:scale-95 transition-all cursor-pointer border border-cyan-300/40"
             >
               <Flame className="w-4 h-4 fill-slate-950 text-slate-950" />
-              <span>15 Dias Free • Promo R$ 29,90</span>
+              <span>30 Dias Grátis</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

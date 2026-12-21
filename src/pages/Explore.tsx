@@ -1,21 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { 
   Search, 
   MapPin, 
   Star, 
-  Clock, 
   Scissors, 
   Sparkles, 
   Calendar, 
-  ChevronRight, 
   SlidersHorizontal,
-  CheckCircle2,
   CalendarCheck2,
   Store
 } from 'lucide-react';
 import { db } from '../lib/firebase';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 export interface PublicListing {
   id: string;
@@ -50,66 +48,128 @@ const CATEGORIES = [
 
 const clean = (value: unknown) => String(value || '').trim();
 
+/** Accent/case-insensitive comparison key for search and filters. */
+const normalize = (value: unknown) =>
+  clean(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+const WHATSAPP_INTEREST_URL =
+  'https://wa.me/5511939026928?text=' +
+  encodeURIComponent('Olá! Quero ser avisado quando houver estabelecimentos no Bella Market na minha cidade. Cidade: ____. Serviço: ____.');
+const WHATSAPP_SUPPORT_URL =
+  'https://wa.me/5511939026928?text=' +
+  encodeURIComponent('Olá! A página Explorar do Bella Market não carregou os estabelecimentos para mim. Pode ajudar?');
+
 export default function Explore() {
-  const navigate = useNavigate();
+  usePageMeta(
+    'Agende barbearia, salão e beleza perto de você | Bella Market',
+    'Encontre barbearias, salões de beleza, estética e profissionais, veja serviços e horários e agende com confirmação no WhatsApp pelo Bella Market.'
+  );
+
+  const [searchParams, setSearchParams] = useSearchParams();
   const [listings, setListings] = useState<PublicListing[]>([]);
-  const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('Todos');
-  const [cityFilter, setCityFilter] = useState('');
-  const [priceRange, setPriceRange] = useState<'all' | 'under50' | '50to100' | 'above100'>('all');
-  const [sortBy, setSortBy] = useState<'rating' | 'name' | 'services'>('rating');
+  const [search, setSearch] = useState(() => searchParams.get('q') || '');
+  const [selectedCategory, setSelectedCategory] = useState(() => {
+    const cat = searchParams.get('categoria') || '';
+    return CATEGORIES.includes(cat) ? cat : 'Todos';
+  });
+  const [cityFilter, setCityFilter] = useState(() => searchParams.get('cidade') || '');
+  const [priceRange, setPriceRange] = useState<'all' | 'under50' | '50to100' | 'above100'>(() => {
+    const price = searchParams.get('preco');
+    return price === 'under50' || price === '50to100' || price === 'above100' ? price : 'all';
+  });
+  const [sortBy, setSortBy] = useState<'rating' | 'name' | 'services'>(() => {
+    const sort = searchParams.get('ordenar');
+    return sort === 'name' || sort === 'services' ? sort : 'rating';
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const requestIdRef = useRef(0);
+
+  // Keep filters in the URL so a search can be shared and survives back/forward.
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (search.trim()) params.set('q', search.trim());
+    if (selectedCategory !== 'Todos') params.set('categoria', selectedCategory);
+    if (cityFilter.trim()) params.set('cidade', cityFilter.trim());
+    if (priceRange !== 'all') params.set('preco', priceRange);
+    if (sortBy !== 'rating') params.set('ordenar', sortBy);
+    setSearchParams(params, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, selectedCategory, cityFilter, priceRange, sortBy]);
+
+  const loadListings = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    setLoading(true);
+    setError('');
+    try {
+      // Strictly fetch real businesses that explicitly agreed to publish.
+      // An empty result is a valid state (marketplace still forming) and must
+      // not be reported as an error; a thrown error means the read itself
+      // failed (rules/config/network) and must not be reported as "0".
+      const snap = await getDocs(
+        query(collection(db, 'public_listings'), where('published', '==', true), limit(100))
+      );
+      if (requestId !== requestIdRef.current) return;
+
+      const data: PublicListing[] = snap.docs.map((docSnap) => {
+        const v = docSnap.data();
+        return {
+          id: docSnap.id,
+          name: clean(v.name),
+          category: clean(v.category) || 'Serviços de Beleza',
+          city: clean(v.city),
+          neighborhood: clean(v.neighborhood),
+          address: clean(v.address),
+          phone: clean(v.phone),
+          description: clean(v.description),
+          coverUrl: clean(v.coverUrl),
+          slug: clean(v.slug) || docSnap.id,
+          services: Array.isArray(v.services)
+            ? v.services.slice(0, 30).map((x: any) => ({
+                name: clean(x.name),
+                price: typeof x.price === 'number' ? x.price : undefined,
+                duration: typeof x.duration === 'number' ? x.duration : undefined
+              }))
+            : [],
+          workingHours: v.workingHours || undefined,
+          professionals: Array.isArray(v.professionals) ? v.professionals : [],
+          // Only real, stored ratings. Never invent a score or review count.
+          rating: typeof v.rating === 'number' && v.rating > 0 ? v.rating : undefined,
+          reviewCount:
+            typeof v.reviewCount === 'number' && v.reviewCount > 0 ? v.reviewCount : undefined,
+          bookingUrl: clean(v.bookingUrl),
+          published: v.published === true
+        };
+      }).filter((x) => x.name && x.city);
+
+      setListings(data);
+    } catch (err: any) {
+      if (requestId !== requestIdRef.current) return;
+      // Log only the error code for diagnosis; never user data or secrets.
+      console.warn('Exploration listings failed:', err?.code || 'unknown');
+      setListings([]);
+      setError('Não conseguimos carregar os estabelecimentos agora.');
+    } finally {
+      if (requestId === requestIdRef.current) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        setLoading(true);
-        // Strictly fetch real businesses that explicitly agreed to publish
-        const snap = await getDocs(
-          query(collection(db, 'public_listings'), where('published', '==', true), limit(100))
-        );
-        if (!mounted) return;
+    void loadListings();
+  }, [loadListings]);
 
-        const data: PublicListing[] = snap.docs.map((docSnap) => {
-          const v = docSnap.data();
-          return {
-            id: docSnap.id,
-            name: clean(v.name),
-            category: clean(v.category) || 'Serviços de Beleza',
-            city: clean(v.city),
-            neighborhood: clean(v.neighborhood),
-            address: clean(v.address),
-            phone: clean(v.phone),
-            description: clean(v.description),
-            coverUrl: clean(v.coverUrl),
-            slug: clean(v.slug) || docSnap.id,
-            services: Array.isArray(v.services)
-              ? v.services.slice(0, 30).map((x: any) => ({
-                  name: clean(x.name),
-                  price: typeof x.price === 'number' ? x.price : undefined,
-                  duration: typeof x.duration === 'number' ? x.duration : 30
-                }))
-              : [],
-            workingHours: v.workingHours || { open: '08:00', close: '19:00' },
-            professionals: Array.isArray(v.professionals) ? v.professionals : [],
-            rating: typeof v.rating === 'number' ? v.rating : 4.9,
-            reviewCount: typeof v.reviewCount === 'number' ? v.reviewCount : 12,
-            bookingUrl: clean(v.bookingUrl),
-            published: v.published === true
-          };
-        }).filter((x) => x.name && x.city);
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    selectedCategory !== 'Todos' ||
+    Boolean(cityFilter.trim()) ||
+    priceRange !== 'all';
 
-        setListings(data);
-      } catch (err: any) {
-        console.warn('Exploration listings notice:', err);
-        if (mounted) setError('Ainda não foi possível carregar os estabelecimentos participantes.');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    })();
-    return () => { mounted = false; };
+  const clearFilters = useCallback(() => {
+    setSearch('');
+    setSelectedCategory('Todos');
+    setCityFilter('');
+    setPriceRange('all');
+    setSortBy('rating');
   }, []);
 
   // Filter listings
@@ -117,24 +177,25 @@ export default function Explore() {
     return listings
       .filter((item) => {
         // Search filter
-        if (search) {
-          const term = search.toLowerCase();
-          const matchName = item.name.toLowerCase().includes(term);
-          const matchDesc = (item.description || '').toLowerCase().includes(term);
-          const matchNeighborhood = (item.neighborhood || '').toLowerCase().includes(term);
-          const matchService = (item.services || []).some((s) => s.name.toLowerCase().includes(term));
-          if (!matchName && !matchDesc && !matchNeighborhood && !matchService) return false;
+        if (search.trim()) {
+          const term = normalize(search);
+          const matchName = normalize(item.name).includes(term);
+          const matchDesc = normalize(item.description).includes(term);
+          const matchPlace = normalize(item.neighborhood).includes(term) || normalize(item.city).includes(term);
+          const matchService = (item.services || []).some((s) => normalize(s.name).includes(term));
+          const matchProfessional = (item.professionals || []).some((pr) => normalize(pr.name).includes(term));
+          if (!matchName && !matchDesc && !matchPlace && !matchService && !matchProfessional) return false;
         }
 
         // Category filter
         if (selectedCategory !== 'Todos') {
-          const cat = item.category.toLowerCase();
-          const target = selectedCategory.toLowerCase();
+          const cat = normalize(item.category);
+          const target = normalize(selectedCategory);
           if (!cat.includes(target) && !target.includes(cat)) return false;
         }
 
         // City filter
-        if (cityFilter && !item.city.toLowerCase().includes(cityFilter.toLowerCase())) {
+        if (cityFilter.trim() && !normalize(`${item.city} ${item.neighborhood || ''}`).includes(normalize(cityFilter))) {
           return false;
         }
 
@@ -152,14 +213,15 @@ export default function Explore() {
         return true;
       })
       .sort((a, b) => {
-        if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
+        if (sortBy === 'rating') return (b.rating ?? -1) - (a.rating ?? -1);
         if (sortBy === 'name') return a.name.localeCompare(b.name);
         return (b.services?.length || 0) - (a.services?.length || 0);
       });
   }, [listings, search, selectedCategory, cityFilter, priceRange, sortBy]);
 
-  const availableCities = useMemo(() => {
-    return Array.from(new Set(listings.map((l) => l.city).filter(Boolean))).sort();
+  const availablePlaces = useMemo(() => {
+    return Array.from(new Set(listings.flatMap((l) => [l.city, l.neighborhood || '']).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [listings]);
 
   return (
@@ -224,7 +286,7 @@ export default function Explore() {
             Encontre e agende os melhores serviços perto de você
           </h1>
           <p className="text-slate-400 text-sm sm:text-base max-w-2xl mx-auto">
-            Barbearias, salões de beleza, clínicas de estética e profissionais verificados. Agendamento instantâneo com confirmação segura no WhatsApp.
+            Barbearias, salões de beleza, clínicas de estética e profissionais em um só lugar. Escolha o serviço, veja os horários e agende com confirmação no WhatsApp.
           </p>
 
           {/* Search Box */}
@@ -251,7 +313,7 @@ export default function Explore() {
                 className="w-full bg-transparent text-sm text-white placeholder-slate-400 focus:outline-none"
               />
               <datalist id="cities-list">
-                {availableCities.map((c) => (
+                {availablePlaces.map((c) => (
                   <option key={c} value={c} />
                 ))}
               </datalist>
@@ -293,7 +355,11 @@ export default function Explore() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold text-slate-200">
-              {filteredListings.length} {filteredListings.length === 1 ? 'estabelecimento disponível' : 'estabelecimentos disponíveis'}
+              {loading
+                ? 'Carregando estabelecimentos...'
+                : error
+                  ? 'Estabelecimentos indisponíveis no momento'
+                  : `${filteredListings.length} ${filteredListings.length === 1 ? 'estabelecimento disponível' : 'estabelecimentos disponíveis'}`}
             </span>
             {selectedCategory !== 'Todos' && (
               <span className="text-xs px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
@@ -302,7 +368,12 @@ export default function Explore() {
             )}
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="flex items-center gap-3 w-full sm:w-auto flex-wrap">
+            {hasActiveFilters && (
+              <button type="button" onClick={clearFilters} className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 transition-all">
+                Limpar filtros
+              </button>
+            )}
             <div className="flex items-center gap-1.5 text-xs text-slate-400">
               <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
               <span>Preço:</span>
@@ -335,39 +406,90 @@ export default function Explore() {
 
         {/* Listings Grid */}
         {loading ? (
-          <div className="py-24 text-center space-y-3">
-            <div className="w-10 h-10 border-3 border-pink-500 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-sm text-slate-400">Carregando estabelecimentos e disponibilidade...</p>
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Carregando estabelecimentos">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="bg-[#0B1120] border border-slate-800 rounded-2xl overflow-hidden animate-pulse">
+                <div className="h-44 bg-slate-800/70" />
+                <div className="p-5 space-y-3">
+                  <div className="h-5 w-2/3 rounded bg-slate-800" />
+                  <div className="h-4 w-1/2 rounded bg-slate-800" />
+                  <div className="h-4 w-full rounded bg-slate-800" />
+                  <div className="h-9 w-full rounded-xl bg-slate-800" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : error ? (
-          <div className="p-8 rounded-2xl bg-slate-900 border border-red-500/30 text-center space-y-3">
-            <p className="text-red-400 text-sm">{error}</p>
-            <button
-              onClick={() => window.location.reload()}
-              className="px-4 py-2 bg-slate-800 text-white rounded-lg text-xs font-semibold hover:bg-slate-700"
-            >
-              Recarregar página
-            </button>
+          <div className="p-8 rounded-2xl bg-slate-900 border border-red-500/30 text-center space-y-3 max-w-xl mx-auto">
+            <h3 className="text-lg font-bold text-white">{error}</h3>
+            <p className="text-sm text-slate-400">
+              Pode ser uma falha momentânea de conexão. Tente novamente em alguns segundos. Se
+              continuar, fale com a gente no WhatsApp.
+            </p>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => void loadListings()}
+                className="px-5 py-2.5 bg-pink-600 hover:bg-pink-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-pink-600/20"
+              >
+                Tentar novamente
+              </button>
+              <a
+                href={WHATSAPP_SUPPORT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-sm font-semibold border border-slate-700"
+              >
+                Falar no WhatsApp
+              </a>
+            </div>
+          </div>
+        ) : listings.length === 0 ? (
+          <div className="py-20 text-center space-y-4 max-w-md mx-auto">
+            <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto text-slate-500">
+              <Store className="w-8 h-8" />
+            </div>
+            <h3 className="text-lg font-bold text-white">Ainda estamos chegando por aqui</h3>
+            <p className="text-sm text-slate-400">
+              Ainda não há estabelecimentos publicados no Bella Market. Se você tem barbearia,
+              salão ou negócio de beleza, pode ser o primeiro da sua cidade a aparecer aqui.
+            </p>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <Link
+                to="/divulgar"
+                className="px-5 py-2.5 bg-pink-600 hover:bg-pink-500 text-white font-semibold text-sm rounded-xl shadow-lg shadow-pink-600/20"
+              >
+                Divulgar meu negócio
+              </Link>
+              <a
+                href={WHATSAPP_INTEREST_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm rounded-xl border border-slate-700"
+              >
+                Quero ser avisado
+              </a>
+            </div>
+            <p className="text-xs text-slate-500">
+              Quer ser avisado quando houver horários perto de você? Fale com a gente no WhatsApp
+              e diga sua cidade e o serviço que procura.
+            </p>
           </div>
         ) : filteredListings.length === 0 ? (
           <div className="py-20 text-center space-y-4 max-w-md mx-auto">
             <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto text-slate-500">
               <Store className="w-8 h-8" />
             </div>
-            <h3 className="text-lg font-bold text-white">Nenhum estabelecimento encontrado</h3>
+            <h3 className="text-lg font-bold text-white">Nenhum resultado para esses filtros</h3>
             <p className="text-sm text-slate-400">
-              Não encontramos nenhum estabelecimento participante com os filtros selecionados. Tente buscar por outros termos ou categorias.
+              Tente outra categoria, remova o filtro de preço ou busque por uma cidade próxima.
             </p>
             <button
-              onClick={() => {
-                setSearch('');
-                setSelectedCategory('Todos');
-                setCityFilter('');
-                setPriceRange('all');
-              }}
+              type="button"
+              onClick={clearFilters}
               className="px-4 py-2 bg-pink-600 hover:bg-pink-500 text-white font-semibold text-xs rounded-xl shadow-lg shadow-pink-600/20"
             >
-              Limpar todos os filtros
+              Limpar filtros
             </button>
           </div>
         ) : (
@@ -398,17 +520,16 @@ export default function Explore() {
                     {listing.category}
                   </div>
 
-                  {/* Verified & Rating */}
-                  <div className="absolute top-3 right-3 flex items-center gap-1.5 bg-slate-900/80 backdrop-blur-md border border-slate-700/60 px-2 py-1 rounded-full text-[11px] font-bold text-amber-300">
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                    <span>{listing.rating?.toFixed(1) || '4.9'}</span>
-                    <span className="text-slate-400 font-normal">({listing.reviewCount || 12})</span>
-                  </div>
-
-                  {/* Instant Booking Badge */}
-                  <div className="absolute bottom-2 left-3 flex items-center gap-1 text-[10px] font-semibold text-emerald-400 bg-emerald-950/80 border border-emerald-500/30 px-2 py-0.5 rounded-md backdrop-blur-sm">
-                    <CheckCircle2 className="w-3 h-3" /> Confirmação Imediata
-                  </div>
+                  {/* Rating: only when a real stored rating exists */}
+                  {typeof listing.rating === 'number' && (
+                    <div className="absolute top-3 right-3 flex items-center gap-1.5 bg-slate-900/80 backdrop-blur-md border border-slate-700/60 px-2 py-1 rounded-full text-[11px] font-bold text-amber-300">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      <span>{listing.rating.toFixed(1)}</span>
+                      {typeof listing.reviewCount === 'number' && (
+                        <span className="text-slate-400 font-normal">({listing.reviewCount})</span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Content */}
@@ -499,7 +620,7 @@ export default function Explore() {
             <Link to="/meus-agendamentos" className="hover:text-white transition-colors">Minhas Reservas</Link>
             <Link to="/avaliacoes" className="hover:text-white transition-colors">Avaliações</Link>
             <Link to="/divulgar" className="hover:text-white transition-colors">Cadastrar Estabelecimento</Link>
-            <Link to="/legal/privacy" className="hover:text-white transition-colors">Privacidade (LGPD)</Link>
+            <Link to="/legal/politica-de-privacidade" className="hover:text-white transition-colors">Privacidade (LGPD)</Link>
           </div>
         </div>
       </footer>

@@ -97,7 +97,7 @@ export function DemoLeadCaptureModal() {
       trackTrialStartClick({
         source: 'demo_lead_capture_modal',
         plan: 'Plano Básico',
-        buttonLabel: 'Continuar para Testar 15 Dias Grátis'
+        buttonLabel: 'Continuar para Testar 30 Dias Grátis'
       });
 
       // Save lead asynchronously
@@ -130,7 +130,7 @@ export function DemoLeadCaptureModal() {
         plan_name: 'Plano Básico'
       });
 
-      toast.success('Excelente! Redirecionando para seu teste grátis de 15 dias...');
+      toast.success('Excelente! Redirecionando para seu teste grátis de 30 dias...');
       closeDemoModal();
       
       const params = new URLSearchParams({
@@ -181,7 +181,7 @@ export function DemoLeadCaptureModal() {
         {/* Promo Ribbon */}
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-500/20 via-teal-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-black tracking-wide mb-4">
           <Flame className="w-3.5 h-3.5 fill-current" />
-          <span>PROMO: De R$ 89,90 por R$ 29,90/mês nos 3 primeiros meses</span>
+          <span>R$ 39,90/mês com fidelidade de 12 meses ou R$ 89,90/mês sem fidelidade</span>
         </div>
 
         {/* Header */}
@@ -200,14 +200,14 @@ export function DemoLeadCaptureModal() {
         </div>
 
         <p className="text-xs sm:text-sm text-slate-300 mb-6 leading-relaxed">
-          No modo demonstração, as telas estão liberadas para navegação. Para cadastrar dados reais, emitir notas, gerenciar clientes e operar seu caixa, <strong>efetue seu cadastro para testar 15 dias grátis</strong> sem cartão de crédito!
+          No modo demonstração, as telas estão liberadas para navegação. Para cadastrar dados reais, emitir notas, gerenciar clientes e operar seu caixa, <strong>efetue seu cadastro para testar 30 dias grátis</strong> sem cartão de crédito!
         </p>
 
         {/* Benefits List */}
         <div className="grid grid-cols-2 gap-2.5 mb-6 text-xs text-slate-200">
           <div className="flex items-center gap-2">
             <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>15 dias de teste 100% grátis</span>
+            <span>30 dias de teste 100% grátis</span>
           </div>
           <div className="flex items-center gap-2">
             <Check className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -215,7 +215,7 @@ export function DemoLeadCaptureModal() {
           </div>
           <div className="flex items-center gap-2">
             <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>Promoção R$ 29,90 garantida</span>
+            <span>30 dias grátis para testar</span>
           </div>
           <div className="flex items-center gap-2">
             <Check className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -292,7 +292,7 @@ export function DemoLeadCaptureModal() {
             disabled={isSubmitting}
             className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-400 via-[#087CFF] to-[#8545FF] hover:opacity-95 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(0,217,255,0.4)] transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 mt-4 cursor-pointer"
           >
-            <span>Continuar para Testar 15 Dias Grátis</span>
+            <span>Continuar para Testar 30 Dias Grátis</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>

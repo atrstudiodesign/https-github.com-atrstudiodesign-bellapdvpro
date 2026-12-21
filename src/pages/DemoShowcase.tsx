@@ -49,7 +49,7 @@ export default function DemoShowcase() {
     void logBellaEvent('trial_cta_click', { source: 'demo_showcase' });
     trackTrialStartClick({
       source: 'demo_showcase_modal_open',
-      buttonLabel: '15 dias grátis'
+      buttonLabel: '30 dias grátis'
     });
     trackLeadCaptureAttempt({
       form_name: 'demo_showcase_modal',
@@ -128,7 +128,7 @@ export default function DemoShowcase() {
           <div><strong className="text-base tracking-wide">Bella PDV Pro</strong><div className="text-xs text-cyan-300">Demonstração • Somente leitura</div></div>
         </div>
         <div className="flex items-center gap-3">
-          <button className="hidden rounded-xl border border-cyan-500/30 px-4 py-2 text-sm font-semibold text-cyan-300 sm:block" onClick={requestAccess}>15 dias grátis</button>
+          <button className="hidden rounded-xl border border-cyan-500/30 px-4 py-2 text-sm font-semibold text-cyan-300 sm:block" onClick={requestAccess}>30 dias grátis</button>
           <Link to="/login" className="hidden text-sm text-slate-300 md:inline">Entrar</Link>
           <button onClick={() => setMobileMenu(!mobileMenu)} className="rounded-lg border border-white/15 p-2 lg:hidden" aria-label="Abrir menu"><Menu size={20}/></button>
         </div>
@@ -150,8 +150,8 @@ export default function DemoShowcase() {
           <div className="mb-6 rounded-2xl border border-cyan-400/20 bg-gradient-to-r from-cyan-500/10 to-indigo-500/10 p-5 sm:p-7">
             <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-cyan-300"><Eye size={17}/> Ambiente demonstrativo • Dados ilustrativos</div>
             <h1 className="max-w-xl text-2xl font-bold leading-tight sm:text-3xl">Explore o Bella PDV Pro sem compromisso</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">Visualize todos os módulos com segurança. Para cadastrar clientes, realizar vendas, editar dados e testar as funções completas, crie sua conta e ative 15 dias gratuitos.</p>
-            <button onClick={requestAccess} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 font-semibold text-slate-950 hover:bg-cyan-300">Ativar 15 dias grátis <ArrowRight size={17}/></button>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">Visualize todos os módulos com segurança. Para cadastrar clientes, realizar vendas, editar dados e testar as funções completas, crie sua conta e ative 30 dias gratuitos.</p>
+            <button onClick={requestAccess} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 font-semibold text-slate-950 hover:bg-cyan-300">Ativar 30 dias grátis <ArrowRight size={17}/></button>
           </div>
 
           <div className="mb-5 flex items-center justify-between gap-4">
@@ -181,14 +181,14 @@ export default function DemoShowcase() {
 
       {leadOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" role="presentation" onClick={handleCloseModal}>
         <section role="dialog" aria-modal="true" aria-label="Ativar teste grátis" onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-2xl border border-cyan-400/25 bg-[#101b2d] p-6 shadow-2xl">
-          <div className="flex items-center justify-between"><h2 className="text-xl font-bold">15 dias para testar tudo</h2><button onClick={handleCloseModal} aria-label="Fechar"><X size={19}/></button></div>
+          <div className="flex items-center justify-between"><h2 className="text-xl font-bold">30 dias para testar tudo</h2><button onClick={handleCloseModal} aria-label="Fechar"><X size={19}/></button></div>
           <p className="mt-3 text-sm leading-6 text-slate-400">Informe os dados para continuar o cadastro e ativar o teste gratuito. O envio deste formulário não cria uma conta nem salva um lead até que o cadastro seja concluído.</p>
           <form className="mt-5 space-y-3" onSubmit={register}>
             <label className="block text-sm">Empresa<input value={company} onFocus={() => setLastFieldFocused('company')} onChange={e => setCompany(e.target.value)} required maxLength={100} placeholder="Nome da empresa" className="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 p-3 outline-none focus:border-cyan-400"/></label>
             <label className="block text-sm">E-mail<input type="email" value={email} onFocus={() => setLastFieldFocused('email')} onChange={e => setEmail(e.target.value)} required maxLength={160} placeholder="voce@empresa.com.br" className="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 p-3 outline-none focus:border-cyan-400"/></label>
             <button type="submit" className="w-full rounded-xl bg-cyan-400 p-3 font-bold text-slate-950 hover:bg-cyan-300">Continuar cadastro gratuito <ArrowRight size={16} className="ml-2 inline"/></button>
           </form>
-          <p className="mt-3 text-xs text-slate-500">15 dias gratuitos sujeitos à ativação da conta e às condições do serviço.</p>
+          <p className="mt-3 text-xs text-slate-500">30 dias gratuitos sujeitos à ativação da conta e às condições do serviço.</p>
         </section>
       </div>}
     </div>

@@ -4,14 +4,29 @@ import { AtrStudioBadge } from '../components/ui/AtrStudioBadge';
 
 const legalData: Record<string, { title: string, content: string }> = {
   'politica-de-privacidade': {
-    title: 'Política de Privacidade',
+    title: 'Política de Privacidade — Bella PDV Pro e Bella Market',
     content: `
-      <h2>1. Coleta de Dados</h2>
-      <p>Coletamos informações pessoais que você nos fornece voluntariamente ao se registrar no sistema, incluindo nome, endereço de e-mail e informações comerciais.</p>
-      <h2>2. Uso das Informações</h2>
-      <p>Utilizamos suas informações para fornecer, operar e manter nosso sistema; melhorar e personalizar a experiência do usuário; entender e prever comportamentos.</p>
-      <h2>3. Compartilhamento de Dados</h2>
-      <p>Não compartilhamos suas informações privadas com terceiros sem sua permissão, exceto para cumprir a lei, proteger nossos direitos ou interagir com parceiros de serviços essenciais.</p>
+      <p><strong>Última atualização:</strong> [data da publicação — confirmar antes de publicar]</p>
+      <h2>1. Quem trata os dados</h2>
+      <p>Responsável: [razão social ou nome do responsável — confirmar]. CNPJ/CPF: [confirmar]. Endereço: [confirmar]. Contato de privacidade: [e-mail oficial — confirmar]. Encarregado/DPO, se houver: [confirmar ou remover]. Enquanto esses dados não forem confirmados pelo responsável, eles não devem ser presumidos.</p>
+      <h2>2. Quais dados podem ser coletados</h2>
+      <p>Dados de cadastro do estabelecimento e dos profissionais; dados de contato; serviços, preços e horários publicados; dados necessários para o agendamento, como nome, telefone/WhatsApp, serviço, data e horário; avaliações vinculadas ao atendimento; e dados técnicos de acesso e segurança.</p>
+      <h2>3. Para que os dados são usados</h2>
+      <p>Criar e manter a conta; publicar a vitrine autorizada pelo estabelecimento; permitir busca e agendamento; enviar confirmações e lembretes; prestar suporte; prevenir fraude e abuso; e cumprir obrigações legais.</p>
+      <h2>4. Compartilhamento</h2>
+      <p>Os dados do agendamento são compartilhados com o estabelecimento escolhido para a realização do atendimento. Serviços de hospedagem, mensagens/WhatsApp, pagamentos e análise só devem receber o mínimo necessário para operar a plataforma. Não vendemos dados pessoais.</p>
+      <h2>5. Dados públicos do estabelecimento</h2>
+      <p>Nome comercial, categoria, cidade/bairro, serviços, preços, horários e fotos publicadas pelo responsável podem aparecer no Bella Market. O dono pode pedir correção ou retirada da divulgação pelos canais de contato.</p>
+      <h2>6. Direitos do titular</h2>
+      <p>Você pode solicitar confirmação de tratamento, acesso, correção, eliminação quando aplicável, portabilidade, informação sobre compartilhamento e revogação de consentimento, observadas as obrigações legais de retenção.</p>
+      <h2>7. Retenção e segurança</h2>
+      <p>Mantemos os dados pelo tempo necessário às finalidades acima e às obrigações legais, com controles de acesso e medidas de segurança compatíveis com o risco.</p>
+      <h2>8. Cookies e tecnologias semelhantes</h2>
+      <p>Utilizamos cookies essenciais para autenticação e segurança. Ferramentas de análise só devem ser ativadas conforme o consentimento registrado na plataforma. [Listar aqui somente as ferramentas realmente em uso — confirmar antes de publicar.]</p>
+      <h2>9. Alterações desta política</h2>
+      <p>Publicaremos a nova versão nesta página com a data de atualização e avisaremos pelos canais adequados quando a mudança for relevante.</p>
+      <h2>10. Contato</h2>
+      <p>WhatsApp: <a href="https://wa.me/5511939026928" target="_blank" rel="noopener noreferrer">(11) 93902-6928</a>. E-mail de privacidade: [confirmar e-mail oficial].</p>
     `
   },
   'cookies': {
