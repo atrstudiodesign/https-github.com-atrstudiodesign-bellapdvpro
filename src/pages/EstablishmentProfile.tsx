@@ -11,7 +11,6 @@ import {
   Scissors, 
   Share2, 
   ChevronLeft, 
-  CheckCircle2, 
   CreditCard,
   User,
   Sparkles,
@@ -92,8 +91,8 @@ export default function EstablishmentProfile() {
               services: Array.isArray(v.services) ? v.services : [],
               workingHours: v.workingHours || { open: '08:00', close: '19:00' },
               professionals: Array.isArray(v.professionals) ? v.professionals : [],
-              rating: v.rating || 4.9,
-              reviewCount: v.reviewCount || 12,
+              rating: typeof v.rating === 'number' && v.rating > 0 ? v.rating : undefined,
+              reviewCount: typeof v.reviewCount === 'number' && v.reviewCount > 0 ? v.reviewCount : undefined,
               bookingUrl: v.bookingUrl || ''
             };
           }
@@ -124,8 +123,8 @@ export default function EstablishmentProfile() {
               services: Array.isArray(v.services) ? v.services : [],
               workingHours: v.workingHours || { open: '08:00', close: '19:00' },
               professionals: Array.isArray(v.professionals) ? v.professionals : [],
-              rating: v.rating || 4.9,
-              reviewCount: v.reviewCount || 12,
+              rating: typeof v.rating === 'number' && v.rating > 0 ? v.rating : undefined,
+              reviewCount: typeof v.reviewCount === 'number' && v.reviewCount > 0 ? v.reviewCount : undefined,
               bookingUrl: v.bookingUrl || ''
             };
           }
@@ -262,9 +261,6 @@ export default function EstablishmentProfile() {
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-pink-500/10 text-pink-400 border border-pink-500/30">
                     {establishment.category}
                   </span>
-                  <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Verificado
-                  </span>
                 </div>
                 <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
                   {establishment.name}
@@ -275,17 +271,19 @@ export default function EstablishmentProfile() {
                 </p>
               </div>
 
-              {/* Rating Box */}
-              <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 border-slate-800 pt-3 sm:pt-0 gap-1">
-                <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-xl">
-                  <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                  <span className="font-extrabold text-base text-white">{establishment.rating?.toFixed(1) || '4.9'}</span>
-                  <span className="text-xs text-slate-400">/ 5.0</span>
+              {/* Rating Box: only with a real stored rating */}
+              {typeof establishment.rating === 'number' && (
+                <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 border-slate-800 pt-3 sm:pt-0 gap-1">
+                  <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-xl">
+                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                    <span className="font-extrabold text-base text-white">{establishment.rating.toFixed(1)}</span>
+                    <span className="text-xs text-slate-400">/ 5.0</span>
+                  </div>
+                  {typeof establishment.reviewCount === 'number' && (
+                    <span className="text-xs text-slate-400">{establishment.reviewCount} avaliações</span>
+                  )}
                 </div>
-                <span className="text-xs text-slate-400">
-                  {establishment.reviewCount || 12} avaliações de clientes reais
-                </span>
-              </div>
+              )}
             </div>
 
             {/* Quick Contact & Opening Hours */}

@@ -94,7 +94,7 @@ export function trackPageView(pageTitle?: string, pagePath?: string) {
 }
 
 /**
- * Conversion: 'Start Trial' / 'Teste Grátis 15 Dias' CTA click
+ * Conversion: 'Start Trial' / 'Teste Grátis 30 Dias' CTA click
  * Crucial conversion metric for landing page effectiveness.
  */
 export function trackTrialStartClick(params: {
@@ -106,10 +106,10 @@ export function trackTrialStartClick(params: {
   return trackEvent('start_trial_click', {
     event_category: 'Conversion',
     event_label: params.source,
-    trial_days: 15,
+    trial_days: 30,
     plan_name: params.plan || 'Plano Básico',
-    promo_applied: params.promoText || 'De R$ 89,90 por R$ 29,90 nos primeiros 3 meses',
-    button_label: params.buttonLabel || 'Testar 15 Dias Grátis',
+    promo_applied: params.promoText || '30 dias grátis',
+    button_label: params.buttonLabel || 'Testar 30 Dias Grátis',
     ...params
   });
 }

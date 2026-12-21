@@ -629,7 +629,7 @@ export function CommandPalette() {
 
               <Command.Item
                 value="divulgar meu estabelecimento cadastrar publicacao vitrine"
-                onSelect={() => handleSelect(() => navigate('/divulgar'))}
+                onSelect={() => handleSelect(() => navigate('/divulgar/publicar'))}
                 className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-sm text-slate-200 cursor-pointer transition-colors data-[selected=true]:bg-cyan-500/15 data-[selected=true]:text-cyan-300 group"
               >
                 <div className="flex items-center gap-3">

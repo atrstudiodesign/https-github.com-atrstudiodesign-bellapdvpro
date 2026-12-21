@@ -43,12 +43,12 @@ export function FinalCtaBanner({ onRequestDemo }: FinalCtaBannerProps) {
                     onClick={() => {
                       trackTrialStartClick({
                         source: 'final_cta_trial_badge',
-                        buttonLabel: '15 Dias de Teste Grátis'
+                        buttonLabel: '30 Dias de Teste Grátis'
                       });
                     }}
                     className="px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30 hover:border-emerald-400 transition-colors cursor-pointer"
                   >
-                    ⚡ 15 Dias de Teste Grátis
+                    ⚡ 30 Dias de Teste Grátis
                   </a>
                   <a
                     href="#planos"
@@ -87,7 +87,7 @@ export function FinalCtaBanner({ onRequestDemo }: FinalCtaBannerProps) {
                 <div className="space-y-2 text-xs text-slate-300 w-full sm:w-auto">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>15 dias de teste grátis sem cartão</span>
+                    <span>30 dias de teste grátis sem cartão</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />

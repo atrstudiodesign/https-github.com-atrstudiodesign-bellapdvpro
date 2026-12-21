@@ -44,6 +44,7 @@ const MyAppointments = lazy(() => import('./pages/MyAppointments.tsx'));
 const VerifiedReviews = lazy(() => import('./pages/VerifiedReviews.tsx'));
 const PublicProfessional = lazy(() => import('./pages/PublicProfessional.tsx'));
 const PublishListing = lazy(() => import('./pages/PublishListing.tsx'));
+const Divulgar = lazy(() => import('./pages/Divulgar.tsx'));
 const ClientImport = lazy(() => import('./pages/ClientImport.tsx'));
 const Marketplace = lazy(() => import('./pages/Marketplace.tsx'));
 const Licensing = lazy(() => import('./pages/Licensing.tsx'));
@@ -105,7 +106,10 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/meus-agendamentos" element={<PublicRouteWrapper><MyAppointments /></PublicRouteWrapper>} />
             <Route path="/avaliacoes" element={<PublicRouteWrapper><VerifiedReviews /></PublicRouteWrapper>} />
             <Route path="/profissional/:slug" element={<PublicRouteWrapper><PublicProfessional /></PublicRouteWrapper>} />
-            <Route path="/divulgar" element={<ProtectedRoute><PublishListing /></ProtectedRoute>} />
+            <Route path="/divulgar" element={<PublicRouteWrapper><Divulgar /></PublicRouteWrapper>} />
+            <Route path="/divulgar/publicar" element={<ProtectedRoute><PublishListing /></ProtectedRoute>} />
+            <Route path="/privacidade" element={<Navigate to="/legal/politica-de-privacidade" replace />} />
+            <Route path="/legal/privacy" element={<Navigate to="/legal/politica-de-privacidade" replace />} />
             <Route path="/importar-clientes" element={<ProtectedRoute><ClientImport /></ProtectedRoute>} />
             <Route path="/demo" element={<DemoShowcase />} />
             <Route path="/legal/:page" element={<Legal />} />

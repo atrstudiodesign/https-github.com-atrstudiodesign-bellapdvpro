@@ -78,7 +78,7 @@ export function LandingHeader({ onRequestDemo }: LandingHeaderProps) {
         <div className="max-w-7xl mx-auto flex items-center justify-center gap-2 flex-wrap">
           <span className="inline-flex items-center gap-1 text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/30">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            15 DIAS DE TESTE GRÁTIS
+            30 DIAS DE TESTE GRÁTIS
           </span>
           <span>Oferta fidelidade: <strong className="font-extrabold text-[#00D9FF]">R$ 39,90/mês por 12 meses</strong> <span className="text-slate-400">ou R$ 89,90/mês sem fidelidade</span></span>
           <a 

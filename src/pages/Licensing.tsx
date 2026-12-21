@@ -485,7 +485,7 @@ export default function Licensing() {
                               className="w-full bg-[#0D1527] border border-white/10 rounded-xl py-1.5 px-3 text-xs text-white focus:outline-none focus:border-cyan-500 font-bold cursor-pointer transition-colors"
                             >
                               <option value="active">✓ Ativo / Pago</option>
-                              <option value="trial">⚡ Teste Grátis (15 dias)</option>
+                              <option value="trial">⚡ Teste Grátis (30 dias)</option>
                               <option value="expired">✗ Bloqueado</option>
                             </select>
                             

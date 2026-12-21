@@ -28,7 +28,7 @@ export function DemoTopBanner() {
               Modo Demonstração (Degustação):
             </span>
             <span className="text-slate-300 text-[11px] sm:text-xs">
-              Todas as telas liberadas para conhecer. Para operar seu negócio real e desbloquear todas as funções, ative seu teste grátis de 15 dias.
+              Todas as telas liberadas para conhecer. Para operar seu negócio real e desbloquear todas as funções, ative seu teste grátis de 30 dias.
             </span>
           </div>
         </div>
@@ -37,14 +37,14 @@ export function DemoTopBanner() {
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-black">
             <Flame className="w-3 h-3 fill-current text-emerald-400" />
-            <span>De R$ 89,90 por R$ 29,90/mês</span>
+            <span>R$ 39,90/mês com fidelidade</span>
           </div>
 
           <button
             onClick={() => openDemoModal('Barra de Demonstração')}
             className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-400 via-[#087CFF] to-[#8545FF] hover:opacity-90 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-[0_0_15px_rgba(0,217,255,0.3)] transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
           >
-            <span>Cadastrar e Testar 15 Dias Free</span>
+            <span>Cadastrar e Testar 30 Dias Free</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
 

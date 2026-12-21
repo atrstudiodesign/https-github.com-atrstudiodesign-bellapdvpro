@@ -280,7 +280,7 @@ function LoginContent() {
           planFeatures: ['pdv', 'agenda']
         };
 
-        const expire15Days = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        const expire30Days = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
         try {
           await setDoc(doc(db, 'users', uid), {
             ...newUser,
@@ -289,20 +289,20 @@ function LoginContent() {
             companyId: uid,
             plan: 'Bronze',
             status: 'Trial',
-            trialDays: 15,
-            expire: expire15Days,
+            trialDays: 30,
+            expire: expire30Days,
             createdAt: new Date().toISOString(),
             lastLogin: new Date().toISOString()
           }, { merge: true });
 
-          // Initialize company_licenses with 15-day trial on Plano Básico (Bronze)
+          // Initialize company_licenses with 30-day trial on Plano Básico (Bronze)
           await setDoc(doc(db, 'company_licenses', uid), {
             id: uid,
             name: companyName.trim() || email.trim().split('@')[0],
             plan: 'Bronze',
             status: 'trial',
-            trialDays: 15,
-            expireDate: expire15Days,
+            trialDays: 30,
+            expireDate: expire30Days,
             maxUsers: 1,
             aiUsage: 0,
             waUsage: 0,
@@ -319,7 +319,7 @@ function LoginContent() {
 
         setNiche(selectedNiche);
         trialFormRef.current.complete = true;
-        void logBellaEvent('trial_started', { source: 'signup_form', trial_days: 15 });
+        void logBellaEvent('trial_started', { source: 'signup_form', trial_days: 30 });
         await retryAuth();
         if (!useAuthStore.getState().isAuthenticated) throw new Error('Falha ao validar sessão e empresa no Firebase.');
 
@@ -341,9 +341,9 @@ function LoginContent() {
         // Conversion event tracking
         trackEvent('sign_up', {
           method: 'email',
-          trial_days: 15,
+          trial_days: 30,
           plan: 'Plano Básico',
-          promo_applied: 'De R$ 89,90 por R$ 29,90'
+          promo_applied: '30 dias grátis'
         });
         trackLeadGenerated({
           leadType: 'trial_signup',
@@ -700,7 +700,7 @@ function LoginContent() {
             <div className="mb-4 p-3 rounded-xl bg-gradient-to-r from-emerald-500/15 via-cyan-500/15 to-purple-500/15 border border-emerald-400/30">
               <div className="flex items-center gap-1.5 text-xs font-black text-emerald-400 uppercase tracking-wider mb-1">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>15 Dias de Teste Grátis Incluso</span>
+                <span>30 Dias de Teste Grátis Incluso</span>
               </div>
               <p className="text-[11px] text-slate-300 leading-tight">
                 Bella PDV Pro Completo: <strong className="text-white">R$ 39,90/mês</strong> com fidelidade de 12 meses (12 parcelas, total R$ 478,80) ou <strong className="text-white">R$ 89,90/mês</strong> sem fidelidade. Sem necessidade de cartão de crédito para iniciar o teste.
