@@ -87,13 +87,6 @@ export function DemoLeadCaptureModal() {
     });
 
     try {
-      trackLeadGenerated({
-        leadType: 'form',
-        source: 'demo_lead_capture_modal',
-        plan: 'Plano Básico',
-        hasBusinessName: !!company.trim()
-      });
-
       trackTrialStartClick({
         source: 'demo_lead_capture_modal',
         plan: 'Plano Básico',
@@ -111,6 +104,7 @@ export function DemoLeadCaptureModal() {
           featureAttempted: featureAttempted || 'Geral',
           createdAt: new Date().toISOString()
         });
+        trackLeadGenerated({leadType:'form',source:'demo_lead_capture_modal',confirmed:true});
       } catch (err) {
         console.warn('Could not save lead to firestore:', err);
       }
@@ -133,14 +127,7 @@ export function DemoLeadCaptureModal() {
       toast.success('Excelente! Redirecionando para seu teste grátis de 30 dias...');
       closeDemoModal();
       
-      const params = new URLSearchParams({
-        signup: 'true',
-        email: email.trim().toLowerCase(),
-        company: company.trim(),
-        name: name.trim(),
-        source: 'demo'
-      });
-      navigate(`/login?${params.toString()}`);
+      navigate('/login?signup=true&source=demo',{state:{prefillEmail:email.trim().toLowerCase(),prefillCompany:company.trim()}});
     } catch (err: any) {
       trackLeadCaptureAttempt({
         form_name: 'demo_lead_modal',

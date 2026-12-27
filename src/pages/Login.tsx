@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { logBellaEvent } from '../services/analytics';
-import { useNavigate, useSearchParams, useInRouterContext, BrowserRouter } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation, useInRouterContext, BrowserRouter } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { useAuthStore } from '../store/auth';
 import { useNicheStore, NicheType } from '../store/niche';
@@ -53,6 +53,7 @@ async function activateTrial(user:User, companyName:string, niche:NicheType){
 
 function LoginContent() {
   const [searchParams] = useSearchParams();
+  const location=useLocation();
 
   const [isRegister, setIsRegister] = useState(false);
   const [trialAvailable,setTrialAvailable]=useState<boolean|null>(null);
@@ -102,8 +103,8 @@ function LoginContent() {
     // Prefill the registration from the read-only demo CTA.
     if (searchParams.get('signup') === 'true') {
       setIsRegister(true);
-      setEmail(searchParams.get('email') || '');
-      setCompanyName(searchParams.get('company') || '');
+      setEmail(typeof location.state?.prefillEmail==='string'?location.state.prefillEmail:'');
+      setCompanyName(typeof location.state?.prefillCompany==='string'?location.state.prefillCompany:'');
     }
 
     // If demo param is present, activate demo mode immediately
@@ -322,13 +323,9 @@ function LoginContent() {
         trackLeadGenerated({
           leadType: 'trial_signup',
           source: 'login_registration_form',
+          confirmed:true,
           plan: 'Plano Básico',
           hasBusinessName: !!companyName.trim()
-        });
-        setAnalyticsUser(uid, {
-          company: companyName.trim(),
-          plan: 'Bronze',
-          status: 'Trial'
         });
 
         toast.success('Conta criada com sucesso!', {
