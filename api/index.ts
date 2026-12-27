@@ -1,4 +1,3 @@
-import { providerStatus } from '../src/lib/commerceProviders';
 import dotenv from 'dotenv';
 dotenv.config();
 
@@ -471,7 +470,8 @@ app.use('/api', async (req, res, next) => {
   // Credential-bearing, arbitrary provider URLs, fiscal submission and payment callbacks are not accepted.
   app.get('/api/commerce/providers', (_req,res)=>{
     res.setHeader('Cache-Control','no-store');
-    res.json({providers:providerStatus(),paymentEnabled:false,fiscalEnabled:false});
+    const providers=['stone','tefway','tecnosign','yzy'].map(id=>({id,available:false,connected:false,reason:'PARTNER_HOMOLOGATION_REQUIRED'}));
+    res.json({providers,paymentEnabled:false,fiscalEnabled:false});
   });
   app.use('/api/commerce',(_req,res)=>{
     res.setHeader('Cache-Control','no-store');
