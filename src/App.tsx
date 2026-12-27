@@ -23,21 +23,18 @@ export default function App() {
   useEffect(() => {
     if (!companyId) return;
 
+    setStatus(user?.isPlatformAdmin===true?'ACTIVE':'BLOCK_TOTAL');
     let previousStatus: string | null = null;
     let previousFlagsKeys: string | null = null;
 
     // 🔄 Real-time subscription to company license status
     const unsubLicense = subscribeToCompanyLicense(companyId, (license) => {
-      if (!license) return;
-
-      console.log('Real-time License Update:', license);
-      
-      let subStatus: SubscriptionStatus = 'ACTIVE';
-      if (license.status === 'expired') {
-        subStatus = 'BLOCK_TOTAL';
-      } else if (license.status === 'trial') {
-        subStatus = 'TRIAL';
+      if(user?.isPlatformAdmin===true){setStatus('ACTIVE');return;}
+      const expiry=license?.expireDate?Date.parse(license.expireDate):NaN;
+      if(!license || !Number.isFinite(expiry) || expiry<=Date.now() || !['active','trial'].includes(license.status)){
+        setStatus('BLOCK_TOTAL'); return;
       }
+      const subStatus:SubscriptionStatus=license.status==='trial'?'TRIAL':'ACTIVE';
 
       setStatus(subStatus);
 
@@ -61,13 +58,11 @@ export default function App() {
         }
       }
       previousStatus = license.status;
-    });
+    },()=>setStatus(user?.isPlatformAdmin===true?'ACTIVE':'BLOCK_TOTAL'));
 
     // 🔄 Real-time subscription to feature flags / active modules
     const unsubFlags = subscribeToFeatureFlags(companyId, (flags) => {
       if (!flags) return;
-
-      console.log('Real-time Feature Flags Update:', flags);
 
       // Get list of active modules
       const activeModules = Object.entries(flags)
@@ -90,7 +85,7 @@ export default function App() {
       unsubLicense();
       unsubFlags();
     };
-  }, [companyId, setStatus]);
+  }, [companyId, user?.isPlatformAdmin, setStatus]);
 
   useEffect(() => {
     // 🌍 Monitor de Rede (Online/Offline Real)
