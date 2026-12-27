@@ -197,7 +197,7 @@ async function getSigningCerts(): Promise<Record<string, string>> {
   if (!response.ok) throw new Error('Firebase certificate endpoint unavailable');
   const certs = await response.json();
   if (!certs || typeof certs !== 'object') throw new Error('Invalid signing certificates');
-  const maxAge = /max-age=(\\d+)/i.exec(response.headers.get('cache-control') || '');
+  const maxAge = /max-age=(\d+)/i.exec(response.headers.get('cache-control') || '');
   cachedCerts = certs as Record<string, string>;
   certsExpireAt = Date.now() + Math.min(Number(maxAge?.[1] || 300), 3600) * 1000;
   return cachedCerts;
@@ -242,19 +242,7 @@ app.use('/api', async (req, res, next) => {
   if (req.path.startsWith('/webhooks/')) return next();
   if (req.path.startsWith('/public/')) return next();
   if (['/auth/login', '/auth/register'].includes(req.path)) return next();
-  if (req.path.startsWith('/asaas/')) {
-    const bearer = req.headers.authorization;
-    if (bearer?.startsWith('Bearer ')) {
-      try {
-        const claims = await verifyFirebaseIdToken(bearer.slice(7));
-        const companyId = typeof claims.companyId === 'string' && claims.companyId ? claims.companyId : claims.sub;
-        (req as any).firebaseUser = { uid: claims.sub, email: claims.email, companyId };
-      } catch {
-        // Fallback for valid headers/env
-      }
-    }
-    return next();
-  }
+  // Asaas routes use the same verified identity and tenant guard as other private APIs.
   if (req.path === '/ai/tts' || req.path.startsWith('/gemini/')) {
     const bearer = req.headers.authorization;
     if (!bearer?.startsWith('Bearer ')) return res.status(401).json({ error: 'Autenticação obrigatória para narração IA.' });
@@ -592,7 +580,7 @@ app.use('/api', async (req, res, next) => {
     const session = whatsappSessions.get(companyId);
     if (!session?.evolutionUrl || !session.evolutionKey) return res.status(409).json({ success: false, error: 'No provider session.' });
     try {
-      const response = await fetch(session.evolutionUrl.replace(/\\/$/, '') + '/instance/connectionState/' + session.instanceName, { headers: { apikey: session.evolutionKey }, signal: AbortSignal.timeout(6000) });
+      const response = await fetch(session.evolutionUrl.replace(/\/$/, '') + '/instance/connectionState/' + session.instanceName, { headers: { apikey: session.evolutionKey }, signal: AbortSignal.timeout(6000) });
       if (!response.ok) return res.status(502).json({ success: false, error: 'Provider status unavailable.' });
       const data: any = await response.json();
       if (data.instance?.state !== 'open' && data.state !== 'open') return res.status(409).json({ success: false, error: 'Device not paired.' });
@@ -637,7 +625,7 @@ app.use('/api', async (req, res, next) => {
       const formattedPhone = cleanPhone.length === 10 || cleanPhone.length === 11 ? `55${cleanPhone}` : cleanPhone;
 
       if (!session.evolutionUrl || !session.evolutionKey) return res.status(503).json({ success: false, error: 'Provider not configured.' });
-      const response = await fetch(session.evolutionUrl.replace(/\\/$/, '') + '/message/sendText/' + session.instanceName, {
+      const response = await fetch(session.evolutionUrl.replace(/\/$/, '') + '/message/sendText/' + session.instanceName, {
         method: 'POST', headers: { apikey: session.evolutionKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({ number: formattedPhone, text }), signal: AbortSignal.timeout(10000),
       });
@@ -980,145 +968,22 @@ app.use('/api', async (req, res, next) => {
       }
   });
 
-  // --- ASAAS PROXY & INTEGRATION ROUTES ---
-  function getAsaasBaseUrl(key?: string | null, envHeader?: string | null): string {
-      const configuredEnv = (envHeader || process.env.ASAAS_ENVIRONMENT || '').toLowerCase().trim();
-      if (configuredEnv === 'sandbox' || configuredEnv === 'teste' || configuredEnv === 'dev') {
-          return 'https://api-sandbox.asaas.com/v3';
-      }
-      if (configuredEnv === 'production' || configuredEnv === 'prod') {
-          return 'https://api.asaas.com/v3';
-      }
-      // Auto-detect based on key string
-      if (key && (key.toLowerCase().includes('sandbox') || key.toLowerCase().includes('teste'))) {
-          return 'https://api-sandbox.asaas.com/v3';
-      }
-      return 'https://api.asaas.com/v3';
-  }
-
-  // Status check for server-side Asaas configuration
+  // --- ASAAS ROUTES (P0 containment) ---
+  // The previous generic proxy accepted arbitrary provider paths and fell back to the
+  // platform key. It must stay disabled until tenant-owned provider credentials, a
+  // narrowly allowlisted operation contract and durable reconciliation are verified.
+  const asaasDisabled = (_req: express.Request, res: express.Response) => {
+    res.status(503).json({
+      error: 'Integração Asaas temporariamente indisponível enquanto a segurança por empresa é homologada.',
+      code: 'ASAAS_TENANT_INTEGRATION_DISABLED'
+    });
+  };
   app.get('/api/asaas/status', (_req, res) => {
-      const serverKey = process.env.ASAAS_API_KEY?.trim();
-      const hasServerKey = Boolean(serverKey && serverKey !== '' && serverKey !== 'MY_ASAAS_API_KEY');
-      const env = (process.env.ASAAS_ENVIRONMENT || 'sandbox').toLowerCase().trim();
-      const hasWebhookSecret = Boolean(process.env.ASAAS_WEBHOOK_SECRET && process.env.ASAAS_WEBHOOK_SECRET.trim() !== '' && process.env.ASAAS_WEBHOOK_SECRET !== 'MY_ASAAS_WEBHOOK_SECRET');
-
-      res.json({
-          configured: hasServerKey,
-          environment: (env === 'production' || env === 'prod') ? 'production' : 'sandbox',
-          hasWebhookSecret,
-          source: hasServerKey ? 'env' : 'none'
-      });
+    res.json({configured: false, disabled: true, hasWebhookSecret: false, source: 'none',
+      status: 'tenant_integration_disabled'});
   });
-
-  // Dedicated validation endpoint
-  app.post('/api/asaas/validate', async (req, res) => {
-      try {
-          const clientKey = typeof req.headers['x-asaas-key'] === 'string' ? req.headers['x-asaas-key'].trim() : '';
-          const serverKey = process.env.ASAAS_API_KEY?.trim() || '';
-          const effectiveKey = (clientKey && clientKey !== 'undefined' && clientKey !== 'null') ? clientKey : (serverKey !== 'MY_ASAAS_API_KEY' ? serverKey : null);
-
-          if (!effectiveKey) {
-              return res.status(400).json({ 
-                  success: false, 
-                  error: "Chave da API do Asaas não configurada. Defina ASAAS_API_KEY no arquivo .env ou informe sua chave no painel." 
-              });
-          }
-
-          const envHeader = req.headers['x-asaas-environment'] as string | undefined;
-          const baseUrl = getAsaasBaseUrl(effectiveKey, envHeader);
-
-          const response = await fetch(`${baseUrl}/myAccount`, {
-              method: 'GET',
-              headers: {
-                  'Content-Type': 'application/json',
-                  'access_token': effectiveKey
-              }
-          });
-
-          const data = await response.json();
-          if (!response.ok) {
-              return res.status(response.status).json({
-                  success: false,
-                  error: data.errors?.[0]?.description || 'Chave da API Asaas não aceita ou credenciais inválidas.',
-                  details: data
-              });
-          }
-
-          res.json({
-              success: true,
-              account: {
-                  name: data.name || data.companyName,
-                  email: data.email,
-                  cpfCnpj: data.cpfCnpj,
-                  personType: data.personType,
-                  environment: baseUrl.includes('sandbox') ? 'sandbox' : 'production'
-              }
-          });
-      } catch (err: any) {
-          console.error('[Asaas Validate Error]', err);
-          res.status(500).json({ success: false, error: err.message });
-      }
-  });
-
-  // Generic proxy route for Asaas calls
-  app.post('/api/asaas/proxy', async (req, res) => {
-      try {
-          if ((req as any).firebaseUser?.provider === 'anonymous') {
-              return res.status(403).json({ error: 'Conta de demonstração não pode acessar cobranças.' });
-          }
-          const { path: apiPath, method, body } = req.body;
-          if (!apiPath) {
-              return res.status(400).json({ error: "Caminho da requisição ('path') não informado." });
-          }
-
-          const clientKey = typeof req.headers['x-asaas-key'] === 'string' ? req.headers['x-asaas-key'].trim() : '';
-          const serverKey = process.env.ASAAS_API_KEY?.trim() || '';
-          const effectiveKey = (clientKey && clientKey !== 'undefined' && clientKey !== 'null') ? clientKey : (serverKey !== 'MY_ASAAS_API_KEY' ? serverKey : null);
-          
-          if (!effectiveKey) {
-             return res.status(400).json({ error: "Chave da API do Asaas não configurada. Defina a variável ASAAS_API_KEY no .env ou informe sua chave nas integrações." });
-          }
-
-          const envHeader = req.headers['x-asaas-environment'] as string | undefined;
-          const baseUrl = getAsaasBaseUrl(effectiveKey, envHeader);
-
-          // Normalize path: strip duplicate /v3 or /api/v3 prefixes
-          let cleanPath = apiPath;
-          if (cleanPath.startsWith('/api/v3')) {
-              cleanPath = cleanPath.replace('/api/v3', '');
-          } else if (cleanPath.startsWith('/v3')) {
-              cleanPath = cleanPath.replace('/v3', '');
-          }
-          if (!cleanPath.startsWith('/')) {
-              cleanPath = '/' + cleanPath;
-          }
-
-          const requestConfig: any = {
-              method: method || 'POST',
-              headers: { 
-                  'Content-Type': 'application/json',
-                  'access_token': effectiveKey
-              }
-          };
-
-          if (body && (method === 'POST' || method === 'PUT' || method === 'PATCH')) {
-              requestConfig.body = JSON.stringify(body);
-          }
-
-          const response = await fetch(`${baseUrl}${cleanPath}`, requestConfig);
-          const data = await response.json();
-          
-          if (!response.ok) {
-              return res.status(response.status).json({ error: data.errors?.[0]?.description || 'Erro na API do Asaas', details: data });
-          }
-
-          res.json(data);
-      } catch (err: any) {
-          console.error('[Asaas Proxy Error]', err);
-          res.status(500).json({ error: err.message });
-      }
-  });
+  app.all(['/api/asaas/validate', '/api/asaas/proxy'], asaasDisabled);
+  app.use('/api/asaas', asaasDisabled);
 
   // Finance data cannot be returned until it is backed by verified tenant persistence.
   app.get('/api/dashboard/stats', (_req, res) => {
