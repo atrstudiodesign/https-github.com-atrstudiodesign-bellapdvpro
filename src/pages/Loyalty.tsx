@@ -1,3 +1,4 @@
+import ManualLoyalty from '../components/settings/ManualLoyalty';
 import React, { useState } from 'react';
 import { Gift, Award, Star, Search, Plus, Users, X, Minus, Share2, Settings, PiggyBank, BadgeCheck, CheckCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -12,7 +13,11 @@ const initialClients = [
   { id: '4', name: 'Ana Costa', phone: '(11) 96666-6666', points: 30, tier: 'Bronze', badges: ['🎯 Entusiasta'], lastVisit: 'Última: 25 dias', churnRisk: 'Médio' },
 ];
 
-export default function Loyalty() {
+export default function Loyalty(){
+ const isDemo=useAuthStore(s=>s.user?.isDemo===true);
+ return isDemo?<DemoLoyalty/>:<ManualLoyalty/>;
+}
+function DemoLoyalty() {
   const { getConfig } = useNicheStore();
   const config = getConfig();
   const isDemo = useAuthStore(state => state.user?.isDemo === true);

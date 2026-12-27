@@ -1,8 +1,9 @@
+import { nextStock } from '../lib/commerceCore';
 import { currentFirebaseTenantId } from '../lib/firebaseTenant';
 import { create } from 'zustand';
 import { auth, db } from '../lib/firebase';
 import { useAuthStore } from './auth';
-import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs } from 'firebase/firestore';
+import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs, runTransaction } from 'firebase/firestore';
 
 export interface CatalogItem {
   id: string;
@@ -12,6 +13,13 @@ export interface CatalogItem {
   type: 'service' | 'product';
   duration?: string;
   stock?: number;
+  photoData?: string;
+  unitCostCents?: number|null; // Optional declared direct cost; never inferred.
+  sku?: string;
+  barcode?: string;
+  minStock?: number;
+  expiryDate?: string; // Single tracked reference date, not lot-level inventory.
+  lastStockAdjustment?: { delta: number; reason: string; date: string };
   ownerId?: string;
 }
 
@@ -21,6 +29,7 @@ interface CatalogStore {
   setItems: (items: CatalogItem[]) => void;
   addItem: (item: CatalogItem) => Promise<void>;
   updateItem: (id: string, updates: Partial<CatalogItem>) => Promise<void>;
+  adjustStock: (id: string, delta: number, reason: string) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
   seedCatalog: (nicheType: string) => Promise<void>;
 }
@@ -30,30 +39,57 @@ export const useCatalogStore = create<CatalogStore>((set) => ({
   isLoaded: false,
   setItems: (items) => set({ items, isLoaded: true }),
   addItem: async (item) => {
-    if (!auth.currentUser || auth.currentUser.isAnonymous) {
-      set((state) => ({ items: [...state.items, item], isLoaded: true }));
-      return;
+    if (useAuthStore.getState().user?.isDemo === true) {
+      set((state) => ({ items: [...state.items, item], isLoaded: true })); return;
     }
-    const itemData = { ...item, ownerId: currentFirebaseTenantId() || auth.currentUser.uid };
-    await setDoc(doc(db, 'catalog', item.id), itemData);
+    const tenantId = currentFirebaseTenantId();
+    if (!tenantId) throw new Error('Sessão da empresa não confirmada.');
+    await setDoc(doc(db,'catalog',item.id),{...item,ownerId:tenantId});
   },
   updateItem: async (id, updates) => {
-    if (!auth.currentUser || auth.currentUser.isAnonymous) {
-      set((state) => ({
-        items: state.items.map((i) => (i.id === id ? { ...i, ...updates } : i)),
-      }));
-      return;
+    // Metadata only: stock changes go through adjustStock or a sale transaction.
+    const { id: _id, ownerId: _ownerId, stock: _stock, lastStockAdjustment: _adjustment, ...safe } = updates;
+    if (useAuthStore.getState().user?.isDemo === true) {
+      set(state => ({ items: state.items.map(i => i.id === id ? { ...i, ...safe } : i) })); return;
     }
-    await updateDoc(doc(db, 'catalog', id), updates);
+    const tenantId = currentFirebaseTenantId();
+    if (!tenantId) throw new Error('Sessão da empresa não confirmada.');
+    await runTransaction(db, async tx => {
+      const ref = doc(db, 'catalog', id);
+      const snap = await tx.get(ref);
+      if (!snap.exists() || snap.data().ownerId !== tenantId || currentFirebaseTenantId() !== tenantId) throw new Error('Produto indisponível nesta empresa.');
+      tx.update(ref, safe);
+    });
+  },
+  adjustStock: async (id, delta, reason) => {
+    const cleanReason=reason.trim();
+    if (!cleanReason || cleanReason.length>120) throw new Error('Informe o motivo da movimentação (até 120 caracteres).');
+    const adjustment={delta,reason:cleanReason,date:new Date().toISOString()};
+    if (useAuthStore.getState().user?.isDemo === true) {
+      const item=useCatalogStore.getState().items.find(i=>i.id===id&&i.type==='product');
+      if(!item)throw new Error('Produto não encontrado.');
+      const stock=nextStock(item.stock!,delta);
+      set(state=>({items:state.items.map(i=>i.id===id?{...i,stock,lastStockAdjustment:adjustment}:i)}));return;
+    }
+    const tenantId=currentFirebaseTenantId();
+    if(!tenantId)throw new Error('Sessão da empresa não confirmada.');
+    await runTransaction(db, async tx=>{
+      const ref=doc(db,'catalog',id),snap=await tx.get(ref);
+      if(!snap.exists()||snap.data().ownerId!==tenantId||snap.data().type!=='product'||currentFirebaseTenantId()!==tenantId)throw new Error('Produto indisponível nesta empresa.');
+      tx.update(ref,{stock:nextStock(snap.data().stock,delta),lastStockAdjustment:adjustment});
+    });
   },
   deleteItem: async (id) => {
-    if (!auth.currentUser || auth.currentUser.isAnonymous) {
-      set((state) => ({
-        items: state.items.filter((i) => i.id !== id),
-      }));
-      return;
+    if (useAuthStore.getState().user?.isDemo === true) {
+      set(state => ({ items: state.items.filter(i => i.id !== id) })); return;
     }
-    await deleteDoc(doc(db, 'catalog', id));
+    const tenantId=currentFirebaseTenantId();
+    if(!tenantId)throw new Error('Sessão da empresa não confirmada.');
+    await runTransaction(db, async tx=>{
+      const ref=doc(db,'catalog',id),snap=await tx.get(ref);
+      if(!snap.exists()||snap.data().ownerId!==tenantId||currentFirebaseTenantId()!==tenantId)throw new Error('Produto indisponível nesta empresa.');
+      tx.delete(ref);
+    });
   },
   seedCatalog: async (nicheType) => {
     if (!useAuthStore.getState().user?.isDemo) return;
@@ -112,9 +148,6 @@ export const useCatalogStore = create<CatalogStore>((set) => ({
         ownerId: uid || 'public'
       };
       
-      if (uid && !auth.currentUser?.isAnonymous) {
-        await setDoc(doc(db, 'catalog', generatedId), itemData);
-      }
       itemsToSet.push(itemData);
     }
 
@@ -123,13 +156,15 @@ export const useCatalogStore = create<CatalogStore>((set) => ({
 }));
 
 export const subscribeToCatalog = () => {
-  if (!auth.currentUser) return () => {};
-  
-  const q = query(collection(db, 'catalog'), where('ownerId', '==', currentFirebaseTenantId() || auth.currentUser.uid));
+  const tenantId=currentFirebaseTenantId();
+  if (!tenantId) return () => {};
+  const q = query(collection(db, 'catalog'), where('ownerId', '==', tenantId));
   return onSnapshot(q, (snapshot) => {
-    const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CatalogItem));
+    if(currentFirebaseTenantId()!==tenantId)return;
+    const items = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as CatalogItem));
     useCatalogStore.getState().setItems(items);
   }, (error) => {
+    if(currentFirebaseTenantId()===tenantId)useCatalogStore.setState({items:[],isLoaded:false});
     console.error('Error fetching catalog:', error);
   });
 };

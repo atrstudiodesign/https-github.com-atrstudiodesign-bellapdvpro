@@ -1,3 +1,5 @@
+import CommercialRecords from '../components/settings/CommercialRecords';
+import CommercePartners from '../components/settings/CommercePartners';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTransactionStore } from '../store/transactions';
@@ -86,6 +88,8 @@ export default function Finance() {
         Receitas abaixo derivam das vendas concluídas carregadas do PDV. Despesas, saldos, lucros, DRE e cobranças ainda não são apurados; não use este painel como contabilidade oficial.
       </div>
 
+      <CommercialRecords mode="payables"/>
+      <CommercePartners/>
       {/* TABS */}
       <div className="flex gap-4 border-b border-[#1A2C47]">
         <button 

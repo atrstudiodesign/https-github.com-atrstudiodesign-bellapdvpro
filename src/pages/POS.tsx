@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNicheStore } from '../store/niche';
@@ -6,6 +6,10 @@ import { useProfessionalStore } from '../store/professionals';
 import { useClientStore, Client } from '../store/clients';
 import { useApiKeysStore } from '../store/apiKeys';
 import { useCatalogStore } from '../store/catalog';
+import { useAuthStore } from '../store/auth';
+import { matchesCatalog,exactScannedProduct, stockDemand } from '../lib/commerceCore';
+import { printCommercialDocument } from '../lib/commercePrint';
+import { safeCatalogPhoto } from '../lib/catalogPhoto';
 import { useTransactionStore } from '../store/transactions';
 import { useShortcutsStore } from '../store/shortcuts';
 import { Search, Plus, Minus, Trash2, CreditCard, Banknote, Smartphone, CheckCircle, ArrowDownAZ, ArrowUpAZ, ArrowDown10, ArrowUp10, Sparkles, Printer, MessageCircle, FileText, QrCode, X, Mic, Calendar, Keyboard } from 'lucide-react';
@@ -22,6 +26,9 @@ interface Service {
   category: string;
   type?: 'service' | 'product';
   stock?: number;
+  sku?: string;
+  barcode?: string;
+  photoData?: string;
 }
 
 interface CartItem extends Service {
@@ -44,11 +51,14 @@ export default function POS() {
 
   
   const { items: catalog } = useCatalogStore();
+  const companyName=useAuthStore(s=>s.user?.name)||'Bella PDV';
   const { addTransaction } = useTransactionStore();
 
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [paymentMethod, setPaymentMethod] = useState<'pix' | 'card' | 'cash' | 'split'>('pix');
+  const [paymentMethod, setPaymentMethod] = useState<'pix' | 'card' | 'cash' | 'split'>('cash');
   const [cashAmount, setCashAmount] = useState<string>('');
+  const [tipAmount,setTipAmount]=useState('');
+  const checkoutLock=useRef(false),saleId=useRef<string|null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [isProcessingCheckout, setIsProcessingCheckout] = useState(false);
   const [search, setSearch] = useState('');
@@ -75,6 +85,7 @@ export default function POS() {
     const params = new URLSearchParams(location.search);
     if (params.get('action') === 'new') {
       setCart([]);
+      saleId.current=null;setCashAmount('');setTipAmount('');
       setIsSuccess(false);
       setTimeout(() => {
         const searchInput = document.getElementById('pos-search-input');
@@ -211,11 +222,7 @@ Responda APENAS com um arquivo JSON válido e nada mais:
             }
          }
          
-         if (doCheckout) {
-            setTimeout(() => {
-               handleCheckout();
-            }, 800);
-         }
+         if(doCheckout)toast.info('Confira o valor em dinheiro e finalize manualmente.');
       }
     } catch (err) {
       console.error(err);
@@ -324,9 +331,7 @@ Responda APENAS com um arquivo JSON válido e nada mais:
       if (customEvent.detail?.method) {
         setPaymentMethod(customEvent.detail.method);
       }
-      setTimeout(() => {
-        handleCheckout();
-      }, 300);
+      toast.info('Confira o valor recebido e finalize manualmente.');
     };
 
     window.addEventListener('pos-add-item', handlePosAddItem);
@@ -343,11 +348,13 @@ Responda APENAS com um arquivo JSON válido e nada mais:
       window.removeEventListener('pos-select-payment', handlePosSelectPayment);
       window.removeEventListener('pos-checkout', handlePosCheckout);
     };
-  }, [cart, isSuccess, paymentMethod, total]);
+  }, [cart,isSuccess,paymentMethod,total,cashAmount,tipAmount,isProcessingCheckout]);
 
   const addToCart = (service: Service) => {
     setCart(prev => {
       const existing = prev.find(i => i.id === service.id);
+      const quantity=prev.filter(i=>i.id===service.id).reduce((n,i)=>n+i.quantity,0);
+      if(service.type==='product'&&(!Number.isSafeInteger(service.stock)||quantity>=service.stock!)){toast.error('Estoque insuficiente ou não confirmado.');return prev;}
       if (existing) {
         return prev.map(i => i.id === service.id ? { ...i, quantity: i.quantity + 1 } : i);
       } else {
@@ -364,6 +371,8 @@ Responda APENAS com um arquivo JSON válido e nada mais:
     setCart(prev => prev.map(i => {
       if (i.uid === uid) {
         const newQ = i.quantity + delta;
+        const max=catalog.find(c=>c.id===i.id)?.stock;
+        if(i.type==='product'&&delta>0&&(!Number.isSafeInteger(max)||prev.filter(c=>c.id===i.id).reduce((n,c)=>n+c.quantity,0)+delta>max!)){toast.error('Estoque insuficiente.');return i;}
         return newQ > 0 ? { ...i, quantity: newQ } : i;
       }
       return i;
@@ -392,7 +401,7 @@ Responda APENAS com um arquivo JSON válido e nada mais:
   };
 
   const handleCheckout = async () => {
-    if (isProcessingCheckout) return;
+    if (isProcessingCheckout || isSuccess || checkoutLock.current) return;
 
     if (cart.length === 0) {
       toast.error('Carrinho vazio', { description: 'Adicione itens antes de finalizar.' });
@@ -414,9 +423,14 @@ Responda APENAS com um arquivo JSON válido e nada mais:
       return;
     }
 
+    const tip=Number(tipAmount||0),received=Number(cashAmount);
+    if(!cashAmount.trim()||!Number.isFinite(received)||!Number.isFinite(tip)||tip<0||!Number.isSafeInteger(Math.round(tip*100))||Math.round(received*100)<Math.round(total*100)+Math.round(tip*100)||total<=0){
+      toast.error('Confirme o valor recebido em dinheiro, incluindo eventual gorjeta.');return;
+    }
     const sale = {
-      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      id: saleId.current || (saleId.current=crypto.randomUUID()),
       total,
+      tipCents:Math.round(tip*100),
       paymentMethod,
       status: 'completed' as const,
       items: cart.map(item => ({
@@ -424,13 +438,15 @@ Responda APENAS com um arquivo JSON válido e nada mais:
         name: item.name,
         price: item.price,
         quantity: item.quantity,
-        professionalId: item.professionalId,
+        ...(item.professionalId?{professionalId:item.professionalId}:{}),
         category: item.category,
-        type: item.type
+        ...(item.type?{type:item.type}:{})
       })),
-      date: new Date().toISOString()
+      date: new Date().toISOString(),
+      ...(clientType==='registered'&&selectedClient?{clientId:selectedClient.id}:{})
     };
 
+    checkoutLock.current=true;
     setIsProcessingCheckout(true);
     try {
       if (emitirNfce) {
@@ -477,6 +493,7 @@ Responda APENAS com um arquivo JSON válido e nada mais:
         }
       }
     } finally {
+      checkoutLock.current=false;
       setIsProcessingCheckout(false);
     }
   };
@@ -513,6 +530,7 @@ Responda APENAS com um arquivo JSON válido e nada mais:
   const startNewSale = () => {
     setIsSuccess(false);
     setCart([]);
+    saleId.current=null;setCashAmount('');setTipAmount('');
     setNfCpf('');
   };
 
@@ -520,7 +538,7 @@ Responda APENAS com um arquivo JSON válido e nada mais:
 
   const filteredCatalog = useMemo(() => {
     return catalog
-      .filter(s => s.name.toLowerCase().includes(search.toLowerCase()))
+      .filter(s => matchesCatalog(s,search))
       .filter(s => categoryFilter === 'all' || s.category === categoryFilter)
       .sort((a, b) => {
         switch (sortBy) {
@@ -547,7 +565,8 @@ Responda APENAS com um arquivo JSON válido e nada mais:
             <div className="flex items-center gap-2 sm:gap-3">
                <button 
                  onClick={() => {
-                   setCart([]);
+                   if(checkoutLock.current)return;setCart([]);
+                   saleId.current=null;setCashAmount('');setTipAmount('');
                    setIsSuccess(false);
                    setTimeout(() => {
                      const searchInput = document.getElementById('pos-search-input');
@@ -567,6 +586,8 @@ Responda APENAS com um arquivo JSON válido e nada mais:
                     Ctrl+N
                   </kbd>
                </button>
+               <button type="button" disabled={!cart.length||isSuccess} onClick={()=>{try{printCommercialDocument({kind:'quote',company:companyName,customer:clientType==='registered'?selectedClient?.name:undefined,items:cart,total});}catch(e){toast.error(e instanceof Error?e.message:'Falha ao imprimir orçamento.');}}} className="flex items-center gap-2 text-sm font-medium text-slate-300 bg-[#1E293B] px-3.5 py-2 rounded-xl disabled:opacity-40 whitespace-nowrap"><FileText size={16}/> Orçamento</button>
+               <button type="button" disabled={!cart.length||isSuccess} onClick={()=>{try{printCommercialDocument({kind:'order',company:companyName,customer:clientType==='registered'?selectedClient?.name:undefined,items:cart,total});}catch(e){toast.error(e instanceof Error?e.message:'Falha ao imprimir pedido.');}}} className="flex items-center gap-2 text-sm font-medium text-slate-300 bg-[#1E293B] px-3.5 py-2 rounded-xl disabled:opacity-40 whitespace-nowrap"><Printer size={16}/> Pedido preliminar</button>
                <button 
                  onClick={() => navigate('/clients')} 
                  className="flex items-center gap-2 text-sm font-medium text-slate-300 hover:text-white bg-[#1E293B] hover:bg-[#253B5C] px-3.5 py-2 rounded-xl transition-all hover:shadow-lg whitespace-nowrap cursor-pointer"
@@ -606,9 +627,10 @@ Responda APENAS com um arquivo JSON válido e nada mais:
                    <input 
                      id="pos-search-input"
                      type="text" 
-                     placeholder="Buscar serviços..." 
+                     placeholder="Buscar nome, SKU ou EAN…" 
                      value={search}
                      onChange={e => setSearch(e.target.value)}
+                     onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();const product=exactScannedProduct(catalog,search);if(product){addToCart(product);setSearch('');}else toast.info('Nenhum produto único para o código informado.');}}}
                      className="w-full bg-[#1E293B] border border-white/10 rounded-xl py-3 px-10 text-sm focus:outline-none focus:border-cyan-500/50 transition-all text-white placeholder-slate-500"
                    />
                    <Search className="absolute left-3 top-3.5 text-slate-500 w-4 h-4" />
@@ -658,10 +680,12 @@ Responda APENAS com um arquivo JSON válido e nada mais:
                  onClick={() => addToCart(service)}
                  className="glass-card bg-[#030815]/40 border-[#1A2C47] p-4 cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 hover:border-cyan-400/60 hover:shadow-[0_0_20px_rgba(6,182,212,0.4)]"
                >
+                 {safeCatalogPhoto(service.photoData)&&<img src={safeCatalogPhoto(service.photoData)} alt={service.name} className="w-full h-24 object-cover rounded mb-2"/>}
                  <div className="flex justify-between items-start">
                    <h4 className="font-medium text-slate-200 group-hover:text-cyan-300 transition-colors duration-200 text-sm pr-2">{service.name}</h4>
                    <span className="text-blue-400 group-hover:text-cyan-400 group-hover:neon-cyan font-semibold whitespace-nowrap transition-colors duration-200">R$ {service.price.toFixed(2)}</span>
                  </div>
+                 {service.type==='product'&&<p className="text-xs text-slate-400 mt-2">Estoque: {Number.isSafeInteger(service.stock)?service.stock:'não informado'}</p>}
                </div>
              ))}
           </div>
@@ -685,7 +709,7 @@ Responda APENAS com um arquivo JSON válido e nada mais:
                     <CheckCircle className="w-8 h-8" />
                   </motion.div>
                   <h3 className="text-2xl font-semibold mb-2 text-white">Venda Concluída!</h3>
-                  <p className="text-slate-400 mb-8">Total de R$ {total.toFixed(2)} registrado com sucesso.</p>
+                  <p className="text-slate-400 mb-8">Venda de R$ {total.toFixed(2)} registrada. {Number(tipAmount)>0?`Gorjeta registrada separadamente: R$ ${Number(tipAmount).toFixed(2)}.`:null}</p>
 
                   <div className="grid grid-cols-2 gap-3 w-full max-w-sm mb-6">
                      <button 
@@ -978,7 +1002,7 @@ Responda APENAS com um arquivo JSON válido e nada mais:
                            </select>
                            {item.professionalId && professionals.find(p => p.id === item.professionalId) && (
                               <div className="text-[10px] text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded font-bold">
-                                Com: R$ {((item.price * item.quantity) * (professionals.find(p => p.id === item.professionalId)!.commission / 100)).toFixed(2)}
+                                Com. est.: R$ {((item.price * item.quantity) * (professionals.find(p => p.id === item.professionalId)!.commission / 100)).toFixed(2)}
                               </div>
                            )}
                         </div>
@@ -1184,13 +1208,13 @@ Responda APENAS com um arquivo JSON válido e nada mais:
               <label className="text-[10px] uppercase font-semibold text-slate-500 tracking-widest block mb-2">Método de Pagamento</label>
               <div className="space-y-2">
                  {[
-                   { id: 'pix', icon: Smartphone, label: 'PIX (QR Code)' },
-                   { id: 'card', icon: CreditCard, label: 'Cartão de Crédito/Débito' },
+                   { id: 'pix', icon: Smartphone, label: 'PIX — não homologado' },
+                   { id: 'card', icon: CreditCard, label: 'Cartão — não homologado' },
                    { id: 'cash', icon: Banknote, label: 'Dinheiro Espécie' },
-                   { id: 'split', icon: Plus, label: 'Dividir Pagamento' }
+                   { id: 'split', icon: Plus, label: 'Dividir pagamento — não homologado' }
                  ].map(method => (
                    <button 
-                     key={method.id}
+                     key={method.id} disabled={method.id!=='cash'}
                      onClick={() => setPaymentMethod(method.id as any)}
                      className={`w-full flex items-center gap-3 rounded-lg p-3 cursor-pointer transition-all border ${
                        paymentMethod === method.id
@@ -1239,10 +1263,12 @@ Responda APENAS com um arquivo JSON válido e nada mais:
                                className="w-full bg-[#09111D] border border-emerald-500/30 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-emerald-500" 
                              />
                           </div>
-                          {parseFloat(cashAmount) > total && (
+                          <label className="text-xs text-slate-400 block mt-3">Gorjeta voluntária (R$)<input type="number" step=".01" min={0} value={tipAmount} onChange={e=>setTipAmount(e.target.value)} placeholder="0,00" className="block w-full p-2 rounded bg-[#09111D] border border-[#1A2C47] text-white"/></label>
+                          <p className="text-xs text-slate-400 mt-2">Venda e gorjeta registradas separadamente; sem repasse automático.</p>
+                          {parseFloat(cashAmount) > total+Number(tipAmount||0) && (
                              <div className="mt-3 flex items-center justify-between bg-emerald-500/10 p-2 rounded border border-emerald-500/20">
                                 <span className="text-xs text-emerald-400">Troco a devolver:</span>
-                                <span className="font-bold text-emerald-400">R$ {(parseFloat(cashAmount) - total).toFixed(2)}</span>
+                                <span className="font-bold text-emerald-400">R$ {(parseFloat(cashAmount)-total-Number(tipAmount||0)).toFixed(2)}</span>
                              </div>
                           )}
                        </div>
@@ -1305,7 +1331,7 @@ Responda APENAS com um arquivo JSON válido e nada mais:
 
           <button 
             onClick={handleCheckout}
-            disabled={cart.length === 0 || isEmittingNfce}
+            disabled={cart.length===0||isEmittingNfce||isProcessingCheckout||paymentMethod!=='cash'}
             className="group mt-6 w-full bg-gradient-to-r from-emerald-500 to-green-400 hover:from-emerald-400 hover:to-green-300 text-[#050B14] font-bold text-lg py-4 rounded-xl shadow-[0_0_20px_rgba(16,185,129,0.4)] transition-all flex justify-center items-center gap-2 disabled:opacity-50 disabled:grayscale disabled:cursor-not-allowed uppercase disabled:shadow-none cursor-pointer"
             title="Finalizar Venda (Ctrl + Enter)"
           >

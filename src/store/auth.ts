@@ -60,10 +60,10 @@ function resetSubscriptionsAndTenant() {
 }
 
 function clearTenantData() {
-  useClientStore.getState().setClients([]);
-  useCatalogStore.getState().setItems([]);
+  useClientStore.setState({clients:[],isLoaded:false});
+  useCatalogStore.setState({items:[],isLoaded:false});
   useAppointmentStore.getState().setAppointments([]);
-  useTransactionStore.getState().setTransactions([]);
+  useTransactionStore.setState({transactions:[],isLoaded:false});
   useQueueStore.getState().setQueueItems([]);
   useProfessionalStore.getState().setProfessionals([]);
   useApiKeysStore.getState().clearKeys();

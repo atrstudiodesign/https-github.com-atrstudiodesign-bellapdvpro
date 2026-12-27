@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useApiKeysStore } from '../store/apiKeys';
 import { useWhatsAppStore } from '../store/whatsapp';
 import { FeatureGate } from '../components/ui/FeatureGate';
+import AttendantDraft from '../components/settings/AttendantDraft';
+import CommercePartners from '../components/settings/CommercePartners';
 import { checkBellaSupabase, testBellaSupabaseAuth } from '../lib/bellaSupabase';
 
 export default function Integrations() {
@@ -111,7 +113,7 @@ export default function Integrations() {
       </div>
 
       <div className="flex-1 overflow-auto p-8">
-        <div className="max-w-6xl mx-auto space-y-8">
+        <div className="max-w-6xl mx-auto space-y-8"><CommercePartners/><AttendantDraft/>
             
             <div className="rounded-xl border border-cyan-500/30 bg-[#0C1627] p-4 flex flex-wrap items-center justify-between gap-3">
             <div><h3 className="text-white font-semibold">Supabase — Banco Bella PDV Pro</h3>
