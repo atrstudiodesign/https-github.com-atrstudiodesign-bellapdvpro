@@ -36,7 +36,7 @@ test('API runtime: anonymous users rejected; Asaas is fail-closed for verified t
     server = http.createServer(app);
     await new Promise<void>(resolve=>server!.listen(0,'127.0.0.1',resolve));
     const port = (server.address() as {port:number}).port;
-    const req = (path:string, method='GET', authorization?:string, tenant?:string) => fetch('http://127.0.0.1:'+port+path,{method,headers:{...(authorization?{Authorization:'Bearer '+authorization}:{}),...(tenant?{'x-company-id':tenant}:{}),...(method==='POST'?{'content-type':'application/json'}:{})},...(method==='POST'?{body:JSON.stringify({path:'/payments',method:'POST'})}:{})});
+    const req = (path:string, method='GET', authorization?:string, tenant?:string,payload?:object) => fetch('http://127.0.0.1:'+port+path,{method,headers:{...(authorization?{Authorization:'Bearer '+authorization}:{}),...(tenant?{'x-company-id':tenant}:{}),...(method==='POST'?{'content-type':'application/json'}:{})},...(method==='POST'?{body:JSON.stringify(payload ?? {path:'/payments',method:'POST'})}:{})});
     for (const path of ['/api/auth/me','/api/dashboard/stats','/api/asaas/status']) assert.equal((await req(path)).status,401,path);
     for (const path of ['/api/asaas/validate','/api/asaas/proxy']) {
       assert.equal((await req(path,'POST')).status,401,path);
@@ -55,6 +55,21 @@ test('API runtime: anonymous users rejected; Asaas is fail-closed for verified t
     assert.equal(status.status,200);
     assert.equal((await status.json()).configured,false);
     assert.equal((await req('/api/public/reviews')).status,503);
+    const wa='/api/integrations/whatsapp';
+    assert.equal((await req(wa+'/session/status')).status,401);
+    assert.equal((await req(wa+'/session/status','GET',jwt({companyId:'tenant-a'}),'tenant-b')).status,403);
+    const waStatus=await req(wa+'/session/status','GET',jwt({companyId:'tenant-a'}),'tenant-a');
+    assert.equal(waStatus.status,200);
+    assert.deepEqual(await waStatus.json(),{status:'DISCONNECTED',available:false,reason:'WHATSAPP_TENANT_PROVIDER_DISABLED'});
+    const waLogs=await req(wa+'/logs','GET',jwt({companyId:'tenant-a'}),'tenant-a');
+    assert.deepEqual(await waLogs.json(),{logs:[],available:false});
+    for(const route of ['/session/start','/session/confirm','/session/disconnect','/send','/test','/arbitrary-path']){
+      assert.equal((await req(wa+route,'POST')).status,401);
+      assert.equal((await req(wa+route,'POST',jwt({companyId:'tenant-a'}),'tenant-b')).status,403);
+      const result=await req(wa+route,'POST',jwt({companyId:'tenant-a'}),'tenant-a',{evolutionUrl:'https://example.invalid/private',evolutionKey:'synthetic-only'});
+      assert.equal(result.status,503,route);
+      assert.equal((await result.json()).code,'WHATSAPP_TENANT_PROVIDER_DISABLED');
+    }
     assert.equal(outboundCalls,0);
   } finally {
     globalThis.fetch = originalFetch;
