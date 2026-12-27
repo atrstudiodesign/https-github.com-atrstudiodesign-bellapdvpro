@@ -17,6 +17,8 @@ export interface WhatsappSessionStatus {
   connectedAt?: string | null;
   expiresIn?: number;
   provider?: string;
+  available?: boolean;
+  reason?: string;
 }
 
 export interface WhatsappMessageLog {
@@ -65,7 +67,7 @@ export const whatsappService = {
       const response = await fetch('/api/integrations/whatsapp/session/start', {
         method: 'POST',
         headers,
-        body: JSON.stringify(options || {}),
+        body: JSON.stringify({ phone: options?.phone, provider: options?.provider }),
       });
 
       if (!response.ok) {
