@@ -113,7 +113,7 @@ export function DemoModal({ isOpen, onClose, preselectedPlan }: DemoModalProps) 
       (preselectedPlan ? `\nPlano de interesse: ${preselectedPlan}` : '')
     );
     // WhatsApp comercial oficial ATR Studio / BellaPDV
-    window.open(`https://wa.me/5511999999999?text=${message}`, '_blank');
+    window.open(`https://wa.me/5511939026928?text=${message}`, '_blank');
     setSubmitted(true);
   };
 

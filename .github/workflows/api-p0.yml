@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'api/**'
+      - 'src/lib/analyticsCore.ts'
+      - 'src/services/*analytics*.ts'
+      - 'src/services/bellaMeasurement.ts'
+      - 'src/components/AnalyticsConsent.tsx'
+      - 'scripts/test-analytics-consent.ts'
       - 'src/lib/commerce*.ts'
       - 'src/lib/catalogPhoto.ts'
       - 'scripts/test-commerce.ts'
@@ -15,6 +20,11 @@ on:
     branches: [main]
     paths:
       - 'api/**'
+      - 'src/lib/analyticsCore.ts'
+      - 'src/services/*analytics*.ts'
+      - 'src/services/bellaMeasurement.ts'
+      - 'src/components/AnalyticsConsent.tsx'
+      - 'scripts/test-analytics-consent.ts'
       - 'src/lib/commerce*.ts'
       - 'src/lib/catalogPhoto.ts'
       - 'scripts/test-commerce.ts'
@@ -36,5 +46,5 @@ jobs:
           cache: npm
       - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npx --no-install tsx --test scripts/test-api-p0.ts scripts/test-indicative-fx.ts scripts/test-commerce.ts
+      - run: npx --no-install tsx --test scripts/test-api-p0.ts scripts/test-indicative-fx.ts scripts/test-commerce.ts scripts/test-analytics-consent.ts
       - run: npm run build

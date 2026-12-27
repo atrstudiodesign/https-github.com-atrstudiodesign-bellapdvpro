@@ -116,8 +116,7 @@ export default function DemoShowcase() {
       plan_name: 'Plano Básico'
     });
 
-    const query = new URLSearchParams({ signup: 'true', email: email.trim(), company: company.trim(), source: 'demo' });
-    navigate('/login?' + query.toString());
+    navigate('/login?signup=true&source=demo',{state:{prefillEmail:email.trim(),prefillCompany:company.trim()}});
   };
   const current = modules[selected];
   return (
