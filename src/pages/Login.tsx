@@ -32,15 +32,31 @@ import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
   sendPasswordResetEmail,
+  type User,
   type ConfirmationResult
 } from 'firebase/auth';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
 
+const TRIAL_PENDING = 'Cadastro de teste temporariamente indisponível. Contate o suporte Bella PDV Pro.';
+async function ensureTrialReady(){
+  const response=await fetch('/api/public/trial-readiness',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok || result.ready !== true)throw new Error(TRIAL_PENDING);
+}
+async function activateTrial(user:User, companyName:string, niche:NicheType){
+  const idToken=await user.getIdToken(true);
+  const response=await fetch('/api/trial/provision',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+idToken},body:JSON.stringify({companyName,niche}),signal:AbortSignal.timeout(20000)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok || result.created!==true)throw new Error(response.status===409?'Cadastro já existente ou pendente de revisão. Entre em contato com o suporte.':TRIAL_PENDING);
+}
+
 function LoginContent() {
   const [searchParams] = useSearchParams();
 
   const [isRegister, setIsRegister] = useState(false);
+  const [trialAvailable,setTrialAvailable]=useState<boolean|null>(null);
+  useEffect(()=>{if(!isRegister)return;let cancelled=false;ensureTrialReady().then(()=>{if(!cancelled)setTrialAvailable(true)}).catch(()=>{if(!cancelled)setTrialAvailable(false)});return()=>{cancelled=true};},[isRegister]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -258,62 +274,20 @@ function LoginContent() {
 
       if (isRegister) {
         void logBellaEvent('signup_started', { source: 'signup_form' });
-        // --- REGISTRO ---
+        // Avoid orphan Auth accounts when the trusted server cannot provision a trial.
+        try { await ensureTrialReady(); }
+        catch { toast.error(TRIAL_PENDING); setLoginError(TRIAL_PENDING); return; }
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
         firebaseUser = cred.user;
         uid = cred.user.uid;
-        await updateProfile(cred.user, { displayName: companyName.trim() });
-
-        // Backend register sync
-        const companyData = {
-          id: uid,
-          name: companyName.trim(),
-          niche: selectedNiche
-        };
-
-        // Persistent company provisioning must be handled by a verified backend.
-        const newUser = {
-          id: uid,
-          email: email.trim(),
-          name: companyName.trim() || email.trim().split('@')[0],
-          role: 'client' as const,
-          planFeatures: ['pdv', 'agenda']
-        };
-
-        const expire30Days = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
         try {
-          await setDoc(doc(db, 'users', uid), {
-            ...newUser,
-            companyName: companyName.trim(),
-            niche: selectedNiche,
-            companyId: uid,
-            plan: 'Bronze',
-            status: 'Trial',
-            trialDays: 30,
-            expire: expire30Days,
-            createdAt: new Date().toISOString(),
-            lastLogin: new Date().toISOString()
-          }, { merge: true });
-
-          // Initialize company_licenses with 30-day trial on Plano Básico (Bronze)
-          await setDoc(doc(db, 'company_licenses', uid), {
-            id: uid,
-            name: companyName.trim() || email.trim().split('@')[0],
-            plan: 'Bronze',
-            status: 'trial',
-            trialDays: 30,
-            expireDate: expire30Days,
-            maxUsers: 1,
-            aiUsage: 0,
-            waUsage: 0,
-            unitsCount: 1,
-            activeModules: ['pdv', 'agenda', 'crm']
-          }, { merge: true });
-        } catch (docErr) {
-          console.error('Firestore profile creation failed:', docErr);
+          await activateTrial(cred.user, companyName.trim(), selectedNiche);
+          await updateProfile(cred.user, {displayName:companyName.trim()}).catch(()=>undefined);
+        } catch (error) {
           await signOut(auth);
           useAuthStore.getState().setUser(null);
-          toast.error('Conta autenticada, mas não foi possível salvar o cadastro. Tente novamente após configurar o banco de dados.');
+          const message=error instanceof Error?error.message:TRIAL_PENDING;
+          setLoginError(message); toast.error(message);
           return;
         }
 
@@ -368,13 +342,13 @@ function LoginContent() {
         firebaseUser = cred.user;
         uid = cred.user.uid;
 
-        let profile: Record<string, any> = {};
-        try {
-          const snapshot = await getDoc(doc(db, 'users', uid));
-          if (snapshot.exists()) profile = snapshot.data();
-        } catch (profileError) {
-          console.warn('Firestore profile read error:', profileError);
+        const snapshot=await getDoc(doc(db,'users',uid));
+        if(!snapshot.exists() && !await hasPlatformAdminClaim(firebaseUser)) {
+          await signOut(auth); useAuthStore.getState().setUser(null);
+          const message='Cadastro não provisionado. Contate o suporte para concluir sua ativação.';
+          setLoginError(message); toast.error(message); return;
         }
+        const profile:Record<string,any>=snapshot.exists()?snapshot.data():{};
         const tenantId = typeof profile.companyId === 'string' && profile.companyId ? profile.companyId : uid;
         const companyData = {
           id: tenantId,
@@ -393,9 +367,7 @@ function LoginContent() {
         };
 
         try {
-          await setDoc(doc(db, 'users', uid), {
-            ...loggedUser,
-            companyId: tenantId,
+          if(snapshot.exists()) await setDoc(doc(db, 'users', uid), {
             lastLogin: new Date().toISOString()
           }, { merge: true });
         } catch (docErr) {
@@ -460,8 +432,8 @@ function LoginContent() {
     setIsSubmitting(true);
     try {
       if (!phoneConfirmation) {
-        const normalized = phoneNumber.replace(/\\s|[()-]/g, '');
-        if (!/^\\+[1-9]\\d{7,14}$/.test(normalized)) throw new Error('Use o telefone internacional, por exemplo +5511999999999.');
+        const normalized = phoneNumber.replace(/\s|[()-]/g, '');
+        if (!/^\+[1-9]\d{7,14}$/.test(normalized)) throw new Error('Use o telefone internacional, por exemplo +5511999999999.');
         const verifier = new RecaptchaVerifier(auth, 'bella-phone-recaptcha', { size: 'invisible' });
         try {
           const result = await signInWithPhoneNumber(auth, normalized, verifier);
@@ -470,10 +442,15 @@ function LoginContent() {
         } finally { verifier.clear(); }
         return;
       }
-      if (!/^\\d{6}$/.test(phoneCode.trim())) throw new Error('Informe o código de 6 dígitos.');
+      if (!/^\d{6}$/.test(phoneCode.trim())) throw new Error('Informe o código de 6 dígitos.');
       const result = await phoneConfirmation.confirm(phoneCode.trim());
       // The Firebase listener is the authority for profile and permissions;
       // do not assign admin rights or manufacture a company here.
+      await retryAuth();
+      if(!useAuthStore.getState().isAuthenticated){
+        await signOut(auth); useAuthStore.getState().setUser(null);
+        setLoginError('Cadastro não provisionado. Contate o suporte Bella PDV Pro.');return;
+      }
       toast.success('Telefone confirmado.');
       if (result.user) navigate('/', { replace: true });
     } catch (error: any) {
@@ -488,50 +465,29 @@ function LoginContent() {
         toast.error('Provedor indisponível até configurar autenticação real.');
         return;
       }
-      const result = await signInWithPopup(auth, new GoogleAuthProvider());
-      const uid = result.user.uid;
-      const displayName = result.user.displayName || 'Usuário Google';
-      const userEmail = result.user.email || '';
-
-      let profile: Record<string, any> = {};
-      let profileExists = false;
-      try {
-        const snapshot = await getDoc(doc(db, 'users', uid));
-        if (snapshot.exists()) { profile = snapshot.data(); profileExists = true; }
-      } catch (err) {
-        console.warn('Could not load Google user profile:', err);
+      if(isRegister) {
+        if(!companyName.trim()){toast.error('Informe o nome da empresa antes de cadastrar com Google.');return;}
+        try {await ensureTrialReady();}catch{setLoginError(TRIAL_PENDING);toast.error(TRIAL_PENDING);return;}
       }
-
-      const isSuperAdmin = isSuperAdminEmail(userEmail);
-      const tenantId = typeof profile.companyId === 'string' && profile.companyId ? profile.companyId : uid;
-      const socialUser = {
-        id: uid,
-        companyId: tenantId,
-        name: displayName,
-        email: userEmail,
-        role: (isSuperAdmin || profile.role === 'admin') ? 'admin' as const : 'client' as const,
-        isPlatformAdmin: await hasPlatformAdminClaim(result.user),
-        planFeatures: Array.isArray(profile.planFeatures) ? profile.planFeatures : ['pdv', 'agenda', 'crm', 'ia', 'automacoes', 'relatorios', 'whatsapp', 'marketplace']
-      };
-
-      try {
-        await setDoc(doc(db, 'users', uid), {
-          name: displayName,
-          email: userEmail,
-          companyId: tenantId,
-          ...(!profileExists ? { role: 'client' } : {}),
-          provider,
-          lastLogin: new Date().toISOString()
-        }, { merge: true });
-      } catch (err) {
-        console.warn('Error saving social user:', err);
-        if (!profileExists) {
-          await signOut(auth);
-          useAuthStore.getState().setUser(null);
-          toast.error('Não foi possível salvar o novo cadastro. Verifique a configuração do banco de dados.');
-          return;
+      const result=await signInWithPopup(auth,new GoogleAuthProvider());
+      const uid=result.user.uid;
+      let snapshot=await getDoc(doc(db,'users',uid));
+      if(!snapshot.exists() && !await hasPlatformAdminClaim(result.user)) {
+        if(!isRegister){
+          await signOut(auth); useAuthStore.getState().setUser(null);
+          toast.error('Cadastro ainda não provisionado. Utilize Cadastre-se grátis ou contate o suporte.'); return;
+        }
+        try {
+          await activateTrial(result.user,companyName.trim(),selectedNiche);
+          snapshot=await getDoc(doc(db,'users',uid));
+          if(!snapshot.exists())throw new Error(TRIAL_PENDING);
+        }catch(error){
+          await signOut(auth); useAuthStore.getState().setUser(null);
+          setLoginError(TRIAL_PENDING); toast.error(TRIAL_PENDING);return;
         }
       }
+      const profile:Record<string,any>=snapshot.exists()?snapshot.data():{};
+      if(snapshot.exists()) await setDoc(doc(db,'users',uid),{lastLogin:new Date().toISOString()},{merge:true}).catch(()=>undefined);
 
       const niche = typeof profile.niche === 'string' ? profile.niche as NicheType : selectedNiche;
       setNiche(niche);
@@ -700,11 +656,12 @@ function LoginContent() {
             <div className="mb-4 p-3 rounded-xl bg-gradient-to-r from-emerald-500/15 via-cyan-500/15 to-purple-500/15 border border-emerald-400/30">
               <div className="flex items-center gap-1.5 text-xs font-black text-emerald-400 uppercase tracking-wider mb-1">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>30 Dias de Teste Grátis Incluso</span>
+                <span>30 dias de teste grátis</span>
               </div>
               <p className="text-[11px] text-slate-300 leading-tight">
                 Bella PDV Pro Completo: <strong className="text-white">R$ 39,90/mês</strong> com fidelidade de 12 meses (12 parcelas, total R$ 478,80) ou <strong className="text-white">R$ 89,90/mês</strong> sem fidelidade. Sem necessidade de cartão de crédito para iniciar o teste.
               </p>
+              {trialAvailable===false && <p role="status" className="text-amber-300 text-xs mt-2">{TRIAL_PENDING} <a className="underline" href="https://wa.me/5511939026928" target="_blank" rel="noopener noreferrer">Falar com suporte</a></p>}
             </div>
           )}
 
