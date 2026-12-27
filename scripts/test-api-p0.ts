@@ -47,6 +47,10 @@ test('API runtime: anonymous users rejected; Asaas is fail-closed for verified t
       assert.equal(response.status,503,path);
       assert.equal((await response.json()).code,'ASAAS_TENANT_INTEGRATION_DISABLED');
     }
+    assert.equal((await req('/api/public/trial-readiness')).status,503);
+    assert.equal((await req('/api/trial/provision','POST')).status,401);
+    assert.equal((await req('/api/trial/provision','POST',jwt({companyId:'tenant-a'}),'tenant-b')).status,403);
+    assert.equal((await req('/api/trial/provision','POST',jwt({companyId:'test-user'}),'test-user')).status,503);
     const status = await req('/api/asaas/status','GET',jwt({companyId:'tenant-a'}),'tenant-a');
     assert.equal(status.status,200);
     assert.equal((await status.json()).configured,false);
@@ -55,6 +59,49 @@ test('API runtime: anonymous users rejected; Asaas is fail-closed for verified t
   } finally {
     globalThis.fetch = originalFetch;
     if(server) await new Promise<void>(resolve=>server!.close(()=>resolve()));
+    await rm(directory,{recursive:true,force:true});
+  }
+});
+
+test('trial writes are server-selected, atomic create-only, fixed at 30 days', async()=>{
+  const {buildTrialCommit,provisionTrial,trialProvisionReady,safeTrialError}=await import('../server/bellaTrial.ts');
+  const now=Date.now();
+  const identity={uid:'synthetic-owner',companyId:'synthetic-owner',email:'fixture@example.invalid',provider:'password',authTime:Math.floor(now/1000)-1};
+  const body={companyName:'Synthetic fixture only',niche:'barbershop'};
+  const plan=buildTrialCommit('demo-bella-p0',identity,body,now);
+  assert.equal(Date.parse(plan.expiresAt)-now,30*24*60*60*1000);
+  assert.equal(plan.writes.length,4);
+  for(const write of plan.writes){assert.equal(write.currentDocument.exists,false);assert.ok(write.update.name.endsWith('/synthetic-owner'));}
+  const license=plan.writes.find(w=>w.update.name.includes('/company_licenses/'))!;
+  assert.deepEqual(license.update.fields.expireDate,{stringValue:plan.expiresAt});
+  assert.deepEqual(license.update.fields.plan,{stringValue:'Bronze'});
+  for(const invalid of [{...identity,companyId:'other-owner'},{...identity,admin:true},{...identity,provider:'anonymous'},{...identity,authTime:0}])assert.throws(()=>buildTrialCommit('demo-bella-p0',invalid,body,now));
+  assert.throws(()=>buildTrialCommit('demo-bella-p0',identity,{...body,expireDate:'2099-01-01'},now));
+  assert.throws(()=>buildTrialCommit('demo-bella-p0',identity,{...body,role:'admin'},now));
+  assert.throws(()=>buildTrialCommit('demo-bella-p0',identity,{...body,companyId:'other-owner'},now));
+  assert.equal(trialProvisionReady('demo-bella-p0'),false);
+  const directory=await mkdtemp(join(tmpdir(),'bella-trial-test-'));
+  try{
+    execFileSync('openssl',['genrsa','-out',join(directory,'key.pem'),'2048'],{stdio:'ignore'});
+    process.env.BELLA_FIREBASE_SERVICE_ACCOUNT_JSON=JSON.stringify({project_id:'demo-bella-p0',client_email:'fixture@demo-bella-p0.iam.gserviceaccount.com',private_key:await readFile(join(directory,'key.pem'),'utf8')});
+    process.env.BELLA_TRIAL_PROVISION_ENABLED='true';
+    assert.equal(trialProvisionReady('different-project'),false);
+    assert.equal(trialProvisionReady('demo-bella-p0'),true);
+    const calls:string[]=[];
+    const fakeFetch=(async(url,options)=>{
+      calls.push(String(url));
+      if(String(url)==='https://oauth2.googleapis.com/token')return new Response(JSON.stringify({access_token:'test-only'}));
+      assert.equal(String(url),'https://firestore.googleapis.com/v1/projects/demo-bella-p0/databases/(default)/documents:commit');
+      const payload=JSON.parse(String(options?.body));assert.equal(payload.writes.length,4);
+      assert.ok(payload.writes.every((w:any)=>w.currentDocument.exists===false));
+      return new Response('{}',{status:200});
+    }) as typeof fetch;
+    assert.equal((await provisionTrial('demo-bella-p0',identity,body,fakeFetch)).created,true);
+    assert.equal(calls.length,2);
+    const conflict=(async(url)=>String(url)==='https://oauth2.googleapis.com/token'?new Response(JSON.stringify({access_token:'test-only'})):new Response(JSON.stringify({error:{status:'FAILED_PRECONDITION'}}),{status:400})) as typeof fetch;
+    await assert.rejects(provisionTrial('demo-bella-p0',identity,body,conflict),error=>safeTrialError(error).status===409);
+  }finally{
+    delete process.env.BELLA_FIREBASE_SERVICE_ACCOUNT_JSON;delete process.env.BELLA_TRIAL_PROVISION_ENABLED;
     await rm(directory,{recursive:true,force:true});
   }
 });
