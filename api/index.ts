@@ -10,30 +10,12 @@ import { EventEmitter } from 'events';
 import compression from 'compression';
 import http from 'http';
 import { createVerify, X509Certificate, randomUUID } from 'node:crypto';
-import QRCode from 'qrcode';
 import { trialProvisionReady, provisionTrial, safeTrialError } from '../server/bellaTrial.js';
 
 // --- SAAS EVENT BUS (ORIENTAÇÃO A EVENTOS) ---
 const eventBus = new EventEmitter();
 
-// --- WHATSAPP BUSINESS CONNECTION STATE & LOGS ---
-interface WhatsAppSession {
-    companyId: string;
-    instanceName: string;
-    status: 'DISCONNECTED' | 'INITIALIZING' | 'QRCODE_READY' | 'CONNECTED';
-    qrCode: string | null;
-    pairingCode: string | null;
-    expiresAt: number;
-    phone: string;
-    name: string;
-    provider: string;
-    connectedAt: string | null;
-    evolutionUrl?: string;
-    evolutionKey?: string;
-}
-
-const whatsappSessions = new Map<string, WhatsAppSession>();
-const whatsappLogs = new Map<string, any[]>();
+// WhatsApp provider is intentionally unavailable until a tenant-owned server integration is verified.
 
 // --- PUBLIC BOOKINGS & REPUTATION ENGINE (P0 SMART SCHEDULING) ---
 export interface PublicBookingRecord {
@@ -70,49 +52,10 @@ export interface PublicReviewRecord {
 const publicBookingsMap = new Map<string, PublicBookingRecord>();
 const publicReviewsMap = new Map<string, PublicReviewRecord[]>();
 
-// --- INTEGRATION LAYER (CAMADA DE INTEGRAÇÃO LIMPA) ---
+// --- INTEGRATION LAYER ---
 class IntegrationService {
-    static async sendMessage(companyId: string, type: 'whatsapp' | 'email', data: any): Promise<{ success: boolean; messageId?: string; queued?: boolean; error?: string }> {
-        if (type === 'whatsapp') {
-            const session = whatsappSessions.get(companyId);
-            const logs = whatsappLogs.get(companyId) || [];
-            const msgId = `wamid.${Date.now()}`;
-            const timeStr = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
-            
-            if (session && session.status === 'CONNECTED') {
-                logs.unshift({
-                    id: `wpp_${Date.now()}`,
-                    companyId,
-                    recipient: data.to,
-                    text: data.text,
-                    status: 'Sent',
-                    time: timeStr,
-                    messageId: msgId
-                });
-                whatsappLogs.set(companyId, logs.slice(0, 100));
-                console.log(`[WhatsApp Business] Mensagem enviada para ${data.to}: ${data.text}`);
-                return { success: true, messageId: msgId };
-            }
-
-            if (!session) {
-                return { success: false, error: 'Sessão WhatsApp não inicializada.' };
-            }
-
-            // Log pending notification if session is created but in standby
-            logs.unshift({
-                id: `wpp_${Date.now()}`,
-                companyId,
-                recipient: data.to,
-                text: data.text,
-                status: 'Queued',
-                time: timeStr,
-                messageId: msgId
-            });
-            whatsappLogs.set(companyId, logs.slice(0, 100));
-            console.log(`[WhatsApp Dispatch Queued] Notificação registrada para ${data.to}: ${data.text}`);
-            return { success: true, queued: true, messageId: msgId };
-        }
-        return { success: false, error: 'Tipo de integração não suportado.' };
+    static async sendMessage(_companyId: string, type: 'whatsapp' | 'email', _data: any): Promise<{ success: boolean; messageId?: string; queued?: boolean; error?: string }> {
+        return { success: false, error: type === 'whatsapp' ? 'WHATSAPP_TENANT_PROVIDER_DISABLED' : 'Tipo de integração não suportado.' };
     }
 }
 
@@ -523,155 +466,16 @@ app.use('/api', async (req, res, next) => {
       res.status(410).json({ error: 'Agendamentos são persistidos diretamente no Firestore do tenant.' });
   });
 
-  // --- WHATSAPP BUSINESS QR CODE & MESSAGING ENDPOINTS ---
-  
-  // 1. Start QR Code Connection Session
-  app.post('/api/integrations/whatsapp/session/start', async (req, res) => {
-    try {
-      const companyId = (req as any).company?.id || 'empresa_padrao';
-      const { provider = 'Evolution', phone = '', evolutionUrl, evolutionKey } = req.body || {};
-      const instanceName = `bellapdv_${companyId.replace(/[^a-zA-Z0-9]/g, '_')}`;
-
-      // Check if external Evolution API is configured
-      if (evolutionUrl && evolutionKey) {
-        try {
-          const cleanUrl = evolutionUrl.replace(/\/$/, '');
-          const connectRes = await fetch(`${cleanUrl}/instance/connect/${instanceName}`, {
-            headers: { apikey: evolutionKey },
-            signal: AbortSignal.timeout(5000),
-          });
-          if (connectRes.ok) {
-            const data: any = await connectRes.json();
-            if (data.base64) {
-              const session: WhatsAppSession = {
-                companyId,
-                instanceName,
-                status: 'QRCODE_READY',
-                qrCode: data.base64,
-                pairingCode: data.pairingCode || null,
-                expiresAt: Date.now() + 60000,
-                phone,
-                name: 'Bella PDV Business',
-                provider: 'Evolution',
-                connectedAt: null,
-                evolutionUrl,
-                evolutionKey,
-              };
-              whatsappSessions.set(companyId, session);
-              return res.json({ success: true, status: 'QRCODE_READY', qrCode: data.base64, pairingCode: data.pairingCode, expiresIn: 60, instanceName });
-            }
-          }
-        } catch (evoErr: any) {
-          console.warn('[Evolution API Proxy Error - Falling back to native Gateway QR]', evoErr.message);
-        }
-      }
-
-      return res.status(503).json({ success: false, error: 'WhatsApp provider unavailable or not configured.' });
-    } catch (err: any) {
-      console.error('[WhatsApp Session Start Error]', err);
-      res.status(500).json({ error: 'Erro ao gerar QR Code de conexão', details: err.message });
-    }
+  // WhatsApp: fail closed. No caller-provided destination, credentials, redirect or fake receipt.
+  // A future integration must independently verify tenant ownership and a server-configured provider.
+  app.get('/api/integrations/whatsapp/session/status', (_req, res) => {
+    res.json({ status: 'DISCONNECTED', available: false, reason: 'WHATSAPP_TENANT_PROVIDER_DISABLED' });
   });
-
-  // 2. Get WhatsApp Session Status
-  app.get('/api/integrations/whatsapp/session/status', (req, res) => {
-    const companyId = (req as any).company?.id || 'empresa_padrao';
-    const session = whatsappSessions.get(companyId);
-    if (!session) {
-      return res.json({ status: 'DISCONNECTED' });
-    }
-    const expiresIn = Math.max(0, Math.floor((session.expiresAt - Date.now()) / 1000));
-    return res.json({
-      status: session.status,
-      phone: session.phone,
-      name: session.name,
-      qrCode: session.qrCode,
-      pairingCode: session.pairingCode,
-      connectedAt: session.connectedAt,
-      expiresIn,
-      provider: session.provider,
-    });
+  app.get('/api/integrations/whatsapp/logs', (_req, res) => {
+    res.json({ logs: [], available: false });
   });
-
-  // 3. Confirm Connection (Device paired)
-  app.post('/api/integrations/whatsapp/session/confirm', async (req, res) => {
-    const companyId = (req as any).company.id;
-    const session = whatsappSessions.get(companyId);
-    if (!session?.evolutionUrl || !session.evolutionKey) return res.status(409).json({ success: false, error: 'No provider session.' });
-    try {
-      const response = await fetch(session.evolutionUrl.replace(/\/$/, '') + '/instance/connectionState/' + session.instanceName, { headers: { apikey: session.evolutionKey }, signal: AbortSignal.timeout(6000) });
-      if (!response.ok) return res.status(502).json({ success: false, error: 'Provider status unavailable.' });
-      const data: any = await response.json();
-      if (data.instance?.state !== 'open' && data.state !== 'open') return res.status(409).json({ success: false, error: 'Device not paired.' });
-      session.status = 'CONNECTED'; session.connectedAt = new Date().toISOString(); session.qrCode = null; session.pairingCode = null;
-      return res.json({ success: true, status: 'CONNECTED', profile: { phone: session.phone, name: session.name } });
-    } catch { return res.status(502).json({ success: false, error: 'Provider verification failed.' }); }
-  });
-
-  // 4. Disconnect WhatsApp Session
-  app.post('/api/integrations/whatsapp/session/disconnect', (req, res) => {
-    const companyId = (req as any).company?.id || 'empresa_padrao';
-    const session = whatsappSessions.get(companyId);
-    if (session) {
-      session.status = 'DISCONNECTED';
-      session.qrCode = null;
-      session.pairingCode = null;
-      session.connectedAt = null;
-      whatsappSessions.set(companyId, session);
-    }
-    return res.json({ success: true, status: 'DISCONNECTED' });
-  });
-
-  // 5. Send Real WhatsApp Message
-  app.post('/api/integrations/whatsapp/send', async (req, res) => {
-    try {
-      const companyId = (req as any).company?.id || 'empresa_padrao';
-      const { to, text } = req.body;
-
-      if (!to || !text) {
-        return res.status(400).json({ error: 'Destinatário e mensagem são obrigatórios.' });
-      }
-
-      const session = whatsappSessions.get(companyId);
-      if (!session || session.status !== 'CONNECTED') {
-        return res.status(400).json({
-          error: 'WhatsApp Business não está conectado. Escaneie o QR Code na aba Integrações para habilitar envios.',
-        });
-      }
-
-      // Sanitize phone
-      const cleanPhone = to.replace(/\D/g, '');
-      const formattedPhone = cleanPhone.length === 10 || cleanPhone.length === 11 ? `55${cleanPhone}` : cleanPhone;
-
-      if (!session.evolutionUrl || !session.evolutionKey) return res.status(503).json({ success: false, error: 'Provider not configured.' });
-      const response = await fetch(session.evolutionUrl.replace(/\/$/, '') + '/message/sendText/' + session.instanceName, {
-        method: 'POST', headers: { apikey: session.evolutionKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ number: formattedPhone, text }), signal: AbortSignal.timeout(10000),
-      });
-      if (!response.ok) return res.status(502).json({ success: false, error: 'Provider rejected send: HTTP ' + response.status });
-      const receipt: any = await response.json();
-      const messageId = receipt.key?.id || receipt.messageId || receipt.id;
-      if (typeof messageId !== 'string' || !messageId) return res.status(502).json({ success: false, error: 'Provider receipt missing.' });
-      const logs = whatsappLogs.get(companyId) || [];
-      logs.unshift({ id: randomUUID(), companyId, recipient: formattedPhone, text, status: 'Sent', time: new Date().toISOString(), messageId });
-      whatsappLogs.set(companyId, logs.slice(0, 100));
-      return res.json({ success: true, messageId, status: 'Sent', recipient: formattedPhone });
-    } catch (err: any) {
-      console.error('[WhatsApp Send Error]', err);
-      res.status(500).json({ error: 'Erro ao disparar mensagem', details: err.message });
-    }
-  });
-
-  // 6. Get Message History Logs
-  app.get('/api/integrations/whatsapp/logs', (req, res) => {
-    const companyId = (req as any).company?.id || 'empresa_padrao';
-    const logs = whatsappLogs.get(companyId) || [];
-    return res.json({ logs });
-  });
-
-  // 7. Test Message Dispatch
-  app.post('/api/integrations/whatsapp/test', (_req, res) => {
-    return res.status(409).json({ success: false, error: 'Use authenticated /send with a real connected provider. Test dispatch cannot simulate success.' });
+  app.use('/api/integrations/whatsapp', (_req, res) => {
+    res.status(503).json({ success: false, code: 'WHATSAPP_TENANT_PROVIDER_DISABLED', error: 'Integração WhatsApp indisponível: provedor seguro por empresa ainda não configurado.' });
   });
 
   // Webhooks: Asaas Dunning / Billing
