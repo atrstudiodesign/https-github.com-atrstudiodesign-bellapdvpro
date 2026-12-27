@@ -152,12 +152,14 @@ async function hydrateFirebaseUser(firebaseUser: typeof auth.currentUser) {
       return;
     }
     // Resolve the tenant before allowing protected routes or subscriptions.
-    // A fallback companyId=uid is only valid for a genuinely missing profile.
+    // A missing Firestore profile cannot establish a merchant session.
     useAuthStore.setState({ isAuthReady: false, authError: null });
     let profile: Record<string, any> = {};
+    let profileExists=false;
     try {
       const snapshot = await getDoc(doc(db, 'users', firebaseUser.uid));
-      if (snapshot.exists()) profile = snapshot.data();
+      profileExists=snapshot.exists();
+      if (profileExists) profile = snapshot.data();
     } catch (error) {
       console.error('Cannot verify company membership:', error);
       if (version === authChangeVersion) {
@@ -170,6 +172,10 @@ async function hydrateFirebaseUser(firebaseUser: typeof auth.currentUser) {
     const displayName = firebaseUser.displayName || (email ? email.split('@')[0] : 'Usuário');
     const isPlatformAdmin = await hasPlatformAdminClaim(firebaseUser);
     if (version !== authChangeVersion || auth.currentUser?.uid !== firebaseUser.uid) return;
+    if(!profileExists && !isPlatformAdmin){
+      failAuth('Cadastro não provisionado. Contate o suporte para concluir a ativação.');
+      return;
+    }
 
     const userData: AuthUser = {
       id: firebaseUser.uid,
