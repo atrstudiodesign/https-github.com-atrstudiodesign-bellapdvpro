@@ -80,6 +80,7 @@ export function LandingFooter() {
               </li>
               <li>
                 <a href="/legal/lgpd" className="hover:text-white transition-colors">Proteção de Dados (LGPD)</a>
+                <a href="/legal/excluir-conta" className="block mt-2 hover:text-white transition-colors">Solicitar exclusão da conta</a>
               </li>
             </ul>
           </div>

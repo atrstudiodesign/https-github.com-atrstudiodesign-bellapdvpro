@@ -113,6 +113,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/divulgar/publicar" element={<ProtectedRoute><PublishListing /></ProtectedRoute>} />
             <Route path="/privacidade" element={<Navigate to="/legal/politica-de-privacidade" replace />} />
             <Route path="/legal/privacy" element={<Navigate to="/legal/politica-de-privacidade" replace />} />
+            <Route path="/excluir-conta" element={<Navigate to="/legal/excluir-conta" replace />} />
             <Route path="/importar-clientes" element={<ProtectedRoute><ClientImport /></ProtectedRoute>} />
             <Route path="/demo" element={<DemoShowcase />} />
             <Route path="/legal/:page" element={<Legal />} />

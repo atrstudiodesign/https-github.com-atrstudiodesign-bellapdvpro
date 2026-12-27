@@ -13,9 +13,9 @@ const includedFeatures = [
   'Cadastro de clientes, CRM e histórico de serviços',
   'Gestão de profissionais e comissões',
   'Relatórios gerenciais e fluxo financeiro',
-  'Marketing com Inteligência Artificial',
-  'Integração WhatsApp para lembretes e pós-venda',
-  'Fidelidade, recompensas, catálogo e totem',
+  'Marketing, sugestões e rascunhos',
+  'WhatsApp: sujeito à licença, configuração e homologação',
+  'Fidelidade, catálogo com fotos, etiquetas e totem',
   'Acesso em múltiplos dispositivos',
   'Suporte e atendimento'
 ];
@@ -26,7 +26,7 @@ const offers = [
     name: 'Bella PDV Pro Completo — Fidelidade 12 meses',
     price: '39,90',
     badge: 'OFERTA FIDELIDADE',
-    description: 'Todas as funcionalidades por um valor reduzido com compromisso mínimo de 12 meses.',
+    description: 'Modalidade com valor reduzido e compromisso mínimo de 12 meses.',
     terms: '12 mensalidades de R$ 39,90 (total de R$ 478,80). Condições de cancelamento antecipado informadas antes do aceite.',
     cta: 'Garantir oferta de R$ 39,90',
     featured: true
@@ -56,7 +56,7 @@ export function PlansSection({ onSelectPlan }: PlansSectionProps) {
         <div className="text-center max-w-3xl mx-auto mb-12">
           <span className="inline-flex rounded-full px-4 py-2 bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold uppercase tracking-wider">Uma plataforma completa. Duas formas de contratar.</span>
           <h2 className="text-3xl sm:text-5xl font-extrabold text-white mt-5">Seu negócio completo por R$ 39,90/mês</h2>
-          <p className="text-[#A9BAD5] mt-4">Escolha a economia do compromisso de 12 meses ou a flexibilidade do plano mensal. As funcionalidades são as mesmas.</p>
+          <p className="text-[#A9BAD5] mt-4">Escolha a economia do compromisso de 12 meses ou a flexibilidade do plano mensal. Consulte os recursos e permissões da licença; integrações externas exigem configuração e homologação. Oferta de 30 dias de teste para novas contas elegíveis, sujeita à liberação do cadastro.</p>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
           {offers.map((offer) => (
