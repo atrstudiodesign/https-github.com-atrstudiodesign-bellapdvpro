@@ -17,7 +17,7 @@ export function FloatingFeatureCards({ onCardClick }: FloatingFeatureCardsProps)
       description: 'Registre vendas de serviços e produtos em poucos segundos. Adicione descontos, comissões por barbeiro e encerre pelo Pix, cartão ou dinheiro com emissão ágil.',
       features: [
         'Vendas rápidas com 1 clique',
-        'Cálculo automático de comissão por profissional',
+        'Estimativa de comissão por profissional',
         'Recebimentos Pix QR Code instantâneo',
         'Controle de abertura e fechamento de caixa'
       ]
@@ -31,7 +31,7 @@ export function FloatingFeatureCards({ onCardClick }: FloatingFeatureCardsProps)
       description: 'Visão unificada dos horários da sua equipe. Permita que seus clientes agendem pelo WhatsApp ou link personalizado sem você precisar responder mensagem por mensagem.',
       features: [
         'Grade diária e semanal por barbeiro',
-        'Lembretes automáticos via WhatsApp',
+        'Lembretes por WhatsApp mediante configuração',
         'Bloqueio inteligente de horários de almoço',
         'Link de agendamento público para bio do Instagram'
       ]
@@ -53,14 +53,14 @@ export function FloatingFeatureCards({ onCardClick }: FloatingFeatureCardsProps)
     {
       id: 'marketing',
       title: 'Marketing IA',
-      subtitle: 'Campanhas automáticas.',
+      subtitle: 'Sugestões para campanhas.',
       color: '#087CFF',
-      badge: 'AUTOPILOT IA',
-      description: 'Inteligência artificial dedicada à sua barbearia. Cria textos persuasivos para promoções, dispara mensagens de aniversário e reativa clientes inativos automaticamente.',
+      badge: 'ASSISTENTE',
+      description: 'Sugestões e rascunhos de textos para divulgação. A equipe revisa antes de enviar; integrações dependem de configuração.',
       features: [
-        'Disparo automático de lembretes no WhatsApp',
+        'Rascunhos para lembretes no WhatsApp',
         'Campanha de reativação para clientes há 30+ dias sem cortar',
-        'Mensagens de aniversário automáticas com cupom',
+        'Sugestões de mensagens de aniversário',
         'Gerador de copy para Instagram e WhatsApp com IA'
       ]
     }
@@ -266,7 +266,7 @@ export function FloatingFeatureCards({ onCardClick }: FloatingFeatureCardsProps)
               <h4 className="text-lg font-bold text-white group-hover:text-[#00D9FF] transition-colors">
                 Marketing IA
               </h4>
-              <p className="text-xs text-[#A9BAD5] mb-4">Campanhas automáticas.</p>
+              <p className="text-xs text-[#A9BAD5] mb-4">Sugestões para campanhas.</p>
 
               {/* Real UI Mockup Snippet */}
               <div className="bg-[#030817] p-2.5 rounded-xl border border-white/5 space-y-2">
@@ -292,7 +292,7 @@ export function FloatingFeatureCards({ onCardClick }: FloatingFeatureCardsProps)
 
             <div className="pt-3 mt-3 border-t border-white/5 flex items-center gap-1.5 text-[11px] text-slate-400">
               <CheckCircle className="w-3.5 h-3.5 text-[#00D9FF]" />
-              <span>Automações com Inteligência Artificial</span>
+              <span>Assistência digital conforme licença</span>
             </div>
           </div>
 

@@ -245,6 +245,7 @@ export default function Settings() {
        {/* HEADER */}
        <div>
           <h1 className="text-3xl font-display font-semibold tracking-tight text-white">Configurações Avançadas</h1>
+          <a href="/legal/excluir-conta" className="inline-block text-sm text-cyan-300 underline underline-offset-2 mt-2">Privacidade: solicitar exclusão de conta</a>
           <p className="text-slate-400 mt-2 text-lg">
              Gerencie as configurações do Bella PDV, nicho de atuação, preferências de voz e detalhes da sua assinatura.
           </p>

@@ -18,61 +18,61 @@ export function CompleteSolutionsGrid() {
       icon: ShoppingCart,
       color: '#00D9FF',
       title: 'PDV Inteligente',
-      desc: 'Venda rápida, controle de caixa e múltiplas formas de pagamento.'
+      desc: 'Vendas de produtos e serviços, registro de recebimentos, gorjetas e estoque.'
     },
     {
       icon: Calendar,
       color: '#8545FF',
       title: 'Agenda Online',
-      desc: 'Agendamentos com confirmação automática via WhatsApp.'
+      desc: 'Organize horários e profissionais; WhatsApp automático depende de configuração.'
     },
     {
       icon: Users,
       color: '#E84BFF',
       title: 'CRM & Funil',
-      desc: 'Atraia, converta e fidelize mais clientes com automação inteligente.'
+      desc: 'Cadastro, histórico e acompanhamento de oportunidades conforme licença.'
     },
     {
       icon: BarChart3,
       color: '#087CFF',
       title: 'Relatórios Avançados',
-      desc: 'Acompanhe seu crescimento com dados em tempo real.'
+      desc: 'Ticket médio, faturamento, custos registrados e desempenho por profissional.'
     },
     {
       icon: Star,
       color: '#00D9FF',
       title: 'Fidelidade',
-      desc: 'Programa de pontos e recompensas para clientes fiéis.'
+      desc: 'Pontos de fidelidade com ajustes manuais, rascunhos de clube e pacotes.'
     },
     {
       icon: Smartphone,
       color: '#00D9FF',
       title: 'Catálogo & App',
-      desc: 'Seu próprio app com serviços, preços e agendamentos.'
+      desc: 'Catálogo de produtos e serviços com fotos e vitrine publicada pelo responsável.'
     },
     {
       icon: Monitor,
       color: '#087CFF',
       title: 'Totem de Autoatendimento',
-      desc: 'Atendimento moderno e sem filas na sua barbearia.'
+      desc: 'Recursos de autoatendimento disponíveis conforme configuração.'
     },
     {
       icon: Megaphone,
       color: '#E84BFF',
       title: 'Marketing IA',
-      desc: 'Campanhas automáticas, lembretes, reativação e muito mais.'
+      desc: 'Rascunhos e sugestões para atendimento e divulgação; envio automático sujeito à homologação.'
     },
     {
       icon: Link2,
       color: '#00D9FF',
       title: 'Integrações',
-      desc: 'Conecte com WhatsApp, pagamentos, APIs e muito mais.'
+      desc: 'Integrações conforme licença e homologação. TEF, fiscal e parceiros ainda não ativos.'
     },
     {
       icon: SlidersHorizontal,
       color: '#8545FF',
-      title: 'Marketplace & Ajustes',
-      desc: 'Expanda seu negócio com recursos extras e personalização.'
+      title: 'Gestão comercial',
+      desc: 'Contas a pagar manuais, etiquetas, rascunhos de orçamento e pedidos.'
     }
   ];
 
@@ -87,11 +87,11 @@ export function CompleteSolutionsGrid() {
               SOLUÇÕES COMPLETAS
             </span>
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight leading-tight">
-              Tudo o que sua barbearia precisa, em um só sistema.
+              Gestão de barbearias e salões em um só sistema.
             </h2>
           </div>
           <p className="text-sm sm:text-base text-[#A9BAD5] max-w-md leading-relaxed">
-            Da venda ao pós-venda, o BellaPDV Pro integra todas as áreas da sua operação com automação, inteligência e foco em resultados.
+            Organize vendas, estoque, agenda e relacionamento. Recursos e integrações variam conforme licença, permissões e configuração. Não é emissor fiscal homologado.
           </p>
         </div>
 

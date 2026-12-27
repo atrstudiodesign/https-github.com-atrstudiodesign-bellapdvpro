@@ -48,7 +48,7 @@ export function FinalCtaBanner({ onRequestDemo }: FinalCtaBannerProps) {
                     }}
                     className="px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30 hover:border-emerald-400 transition-colors cursor-pointer"
                   >
-                    ⚡ 30 Dias de Teste Grátis
+                    ⚡ Solicite 30 dias de teste
                   </a>
                   <a
                     href="#planos"
@@ -63,7 +63,7 @@ export function FinalCtaBanner({ onRequestDemo }: FinalCtaBannerProps) {
                   >
                     Bella Pro Completo: R$ 39,90/mês por 12 meses
                   </a>
-                  <span className="text-slate-400">Ou R$ 89,90/mês sem fidelidade. Teste grátis sem cartão.</span>
+                  <span className="text-slate-400">Ou R$ 89,90/mês sem fidelidade. Teste sujeito à ativação da conta.</span>
                 </div>
               </div>
 
@@ -87,7 +87,7 @@ export function FinalCtaBanner({ onRequestDemo }: FinalCtaBannerProps) {
                 <div className="space-y-2 text-xs text-slate-300 w-full sm:w-auto">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>30 dias de teste grátis sem cartão</span>
+                    <span>Oferta de teste para contas elegíveis</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -99,7 +99,7 @@ export function FinalCtaBanner({ onRequestDemo }: FinalCtaBannerProps) {
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>App Android incluso</span>
+                    <span>APK Android disponível no site</span>
                   </div>
                 </div>
               </div>

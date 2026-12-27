@@ -61,7 +61,7 @@ export function AutomationSection() {
                   <BarChart3 className="w-4 h-4" />
                 </div>
                 <h4 className="text-sm font-bold text-white">Acompanhe indicadores</h4>
-                <p className="text-xs text-[#A9BAD5]">Métricas claras de tíquete médio, faturamento e lucro líquido.</p>
+                <p className="text-xs text-[#A9BAD5]">Métricas de tíquete médio, faturamento e custos registrados.</p>
               </div>
 
               <div className="p-4 rounded-xl bg-[#0B1933] border border-white/5 space-y-2">
@@ -77,7 +77,7 @@ export function AutomationSection() {
                   <Trophy className="w-4 h-4" />
                 </div>
                 <h4 className="text-sm font-bold text-white">Gestão centralizada</h4>
-                <p className="text-xs text-[#A9BAD5]">Controle de estoque, comissões e fechamento sem divergências.</p>
+                <p className="text-xs text-[#A9BAD5]">Controle de estoque, estimativas de comissões e conciliação de fechamento.</p>
               </div>
             </div>
 
