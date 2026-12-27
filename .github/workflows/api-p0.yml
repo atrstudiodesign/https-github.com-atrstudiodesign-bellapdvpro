@@ -4,12 +4,18 @@ on:
     paths:
       - 'api/**'
       - 'scripts/test-api-p0.ts'
+      - 'scripts/test-indicative-fx.ts'
+      - 'src/lib/indicativeFx.ts'
+      - 'src/components/landing/PlansSection.tsx'
       - '.github/workflows/api-p0.yml'
   push:
     branches: [main]
     paths:
       - 'api/**'
       - 'scripts/test-api-p0.ts'
+      - 'scripts/test-indicative-fx.ts'
+      - 'src/lib/indicativeFx.ts'
+      - 'src/components/landing/PlansSection.tsx'
       - '.github/workflows/api-p0.yml'
 permissions:
   contents: read
@@ -24,5 +30,5 @@ jobs:
           cache: npm
       - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npx --no-install tsx --test scripts/test-api-p0.ts
+      - run: npx --no-install tsx --test scripts/test-api-p0.ts scripts/test-indicative-fx.ts
       - run: npm run build

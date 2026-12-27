@@ -1,4 +1,5 @@
-import React from 'react';
+import React, {useEffect,useState} from 'react';
+import {loadFxSnapshot,indicativeAmount,INDICATIVE_CURRENCIES,type FxSnapshot} from '../../lib/indicativeFx';
 import { Check, ArrowRight, Shield, Zap } from 'lucide-react';
 import { trackPlanSelection, trackTrialStartClick } from '../../services/analyticsService';
 
@@ -43,6 +44,12 @@ const offers = [
 ];
 
 export function PlansSection({ onSelectPlan }: PlansSectionProps) {
+  const [fx,setFx]=useState<FxSnapshot|null>(null);
+  useEffect(()=>{
+    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),5000);
+    void loadFxSnapshot(controller.signal).then(value=>{if(!controller.signal.aborted)setFx(value)}).finally(()=>clearTimeout(timer));
+    return()=>{clearTimeout(timer);controller.abort();};
+  },[]);
   return (
     <section id="planos" className="py-24 relative z-10 border-t border-white/5 bg-[#030817]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
@@ -62,6 +69,15 @@ export function PlansSection({ onSelectPlan }: PlansSectionProps) {
                 <strong className="text-5xl font-black text-white">{offer.price}</strong>
                 <span className="text-sm text-slate-400">/mês</span>
               </div>
+              {fx && <div className="mt-3 rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-3" aria-label="Estimativas de conversão internacional">
+                <p className="text-[11px] text-cyan-200 mb-2">Equivalentes indicativos / mês</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {INDICATIVE_CURRENCIES.map(currency=><div key={currency} className="min-w-0">
+                    <p className="text-xs text-slate-400">{currency}</p>
+                    <p className="font-semibold text-sm text-slate-100 break-words">{indicativeAmount(Number(offer.price.replace(',','.')),fx,currency)}</p>
+                  </div>)}
+                </div>
+              </div>}
               <p className="text-xs text-slate-300 mt-3 min-h-[52px]">{offer.terms}</p>
               <div className="border-t border-white/10 mt-6 pt-6 flex-1">
                 <p className="text-xs font-bold text-slate-300 mb-4 uppercase">Todos os recursos incluídos</p>
@@ -88,6 +104,9 @@ export function PlansSection({ onSelectPlan }: PlansSectionProps) {
             </article>
           ))}
         </div>
+        {fx && <p className="mt-5 text-center text-xs text-slate-300 max-w-3xl mx-auto leading-relaxed">
+          Cotações indicativas: <a className="underline text-cyan-200" href={fx.sourceUrl} target="_blank" rel="noopener noreferrer">{fx.source}</a>, {fx.asOf.split('-').reverse().join('/')}. Não incluem taxas ou tributos. Preços contratados e cobranças permanecem em reais (BRL); estes valores não representam checkout internacional.
+        </p>}
         <div className="mt-10 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-400">
           <span className="flex items-center gap-2"><Shield className="w-4 h-4 text-emerald-400" /> Pagamento seguro</span>
           <span className="flex items-center gap-2"><Zap className="w-4 h-4 text-cyan-400" /> Ativação após confirmação do pagamento</span>
