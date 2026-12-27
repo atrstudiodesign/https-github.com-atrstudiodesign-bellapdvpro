@@ -177,13 +177,27 @@ async function hydrateFirebaseUser(firebaseUser: typeof auth.currentUser) {
       return;
     }
 
+    const tenantId=typeof profile.companyId === 'string' && profile.companyId ? profile.companyId : firebaseUser.uid;
+    // Merchant access must be backed by an existing non-client-writable license.
+    // Employees retain their independent restricted portal and the platform admin
+    // still requires the verified custom claim.
+    if(!isPlatformAdmin && profile.role !== 'employee'){
+      try {
+        const license=await getDoc(doc(db,'company_licenses',tenantId));
+        if(version !== authChangeVersion || auth.currentUser?.uid !== firebaseUser.uid)return;
+        if(!license.exists()){failAuth('Licença da empresa ainda não provisionada. Contate o suporte.');return;}
+      }catch(error){
+        if(version===authChangeVersion)failAuth('Não foi possível verificar a licença da empresa. Tente novamente.');
+        return;
+      }
+    }
     const userData: AuthUser = {
       id: firebaseUser.uid,
       email,
       name: displayName,
       role: isPlatformAdmin || profile.role === 'admin' ? 'admin' : profile.role === 'employee' ? 'employee' : 'client',
       isPlatformAdmin,
-      companyId: typeof profile.companyId === 'string' && profile.companyId ? profile.companyId : firebaseUser.uid,
+      companyId: tenantId,
       avatar: firebaseUser.photoURL || undefined,
       planFeatures: Array.isArray(profile.planFeatures) ? profile.planFeatures : DEFAULT_FEATURES,
       isDemo: false
