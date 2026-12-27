@@ -211,3 +211,49 @@ test('dono sincroniza apenas a agenda e comissão de seus funcionários', async 
   await assertSucceeds(updateDoc(doc(a, 'staff_members/employee'), { active: true }));
   await assertSucceeds(getDoc(doc(employee, 'staff_portal/employee/appointments/real')));
 });
+
+test('registro comercial privado: conta, rascunho, status, isolamento e nenhuma cobrança automática',async()=>{
+ const employee=env.authenticatedContext('employee',token).firestore();
+ const payload={type:'payable',title:'Conta fixture',amountCents:1500,date:'2026-12-27',details:'Teste isolado',status:'open',createdAt:'2026-12-27T00:00:00Z'};
+ const path='companies/companyA/commerce_records/payableA';
+ await assertSucceeds(setDoc(doc(a,path),payload));
+ await assertSucceeds(getDoc(doc(a,path)));
+ for(const denied of [b,employee,anonymous,guest]){
+   await assertFails(getDoc(doc(denied,path)));
+   await assertFails(setDoc(doc(denied,'companies/companyA/commerce_records/forged'),payload));
+   await assertFails(updateDoc(doc(denied,path),{status:'paid_manual'}));
+ }
+ await assertFails(updateDoc(doc(a,path),{amountCents:1}));
+ await assertFails(updateDoc(doc(a,path),{status:'paid'}));
+ await assertFails(updateDoc(doc(a,path),{status:'paid_manual',providerTransaction:'fake'}));
+ await assertSucceeds(updateDoc(doc(a,path),{status:'paid_manual'}));
+ await assertFails(updateDoc(doc(a,path),{status:'open'}));
+ await assertFails(deleteDoc(doc(a,path)));
+ for(const type of ['quote','order','club','package']){
+   const path='companies/companyA/commerce_records/'+type;
+   await assertSucceeds(setDoc(doc(a,path),{...payload,type,status:'draft'}));
+   await assertFails(updateDoc(doc(a,path),{status:'paid_manual'}));
+   await assertSucceeds(updateDoc(doc(a,path),{status:'cancelled'}));
+ }
+ await assertFails(setDoc(doc(a,'companies/companyA/commerce_records/fakePaid'),{...payload,status:'paid_manual'}));
+ await assertFails(setDoc(doc(a,'companies/companyA/commerce_records/zero'),{...payload,amountCents:0}));
+ await assertFails(setDoc(doc(a,'companies/companyA/commerce_records/secret'),{...payload,apiKey:'fixture'}));
+});
+
+test('estoque, fidelidade e vendas em dinheiro preservam isolamento; pagamento externo desativado',async()=>{
+ const employee=env.authenticatedContext('employee',token).firestore();
+ const product={ownerId:'companyA',name:'Produto fixture',type:'product',price:15,stock:10,sku:'SKU-A',barcode:'4006381333931',minStock:2,expiryDate:'2027-01-01',unitCostCents:200};
+ await assertSucceeds(setDoc(doc(a,'catalog/product-new'),product));
+ await assertFails(updateDoc(doc(b,'catalog/product-new'),{stock:20}));
+ await assertFails(updateDoc(doc(employee,'catalog/product-new'),{stock:20}));
+ await assertFails(updateDoc(doc(a,'catalog/product-new'),{stock:-1}));
+ await assertSucceeds(updateDoc(doc(a,'catalog/product-new'),{stock:8,lastStockAdjustment:{delta:-2,reason:'fixture',date:'2026-12-27'}}));
+ await assertSucceeds(updateDoc(doc(a,'clients/clientA'),{points:10,loyaltyLevel:'Bronze'}));
+ await assertFails(updateDoc(doc(b,'clients/clientA'),{points:1000}));
+ const sale={ownerId:'companyA',date:'2026-12-27',total:15,items:[{id:'product-new',quantity:1,price:15,type:'product'}],status:'completed',paymentMethod:'cash',tipCents:55};
+ await assertSucceeds(setDoc(doc(a,'transactions/newCash'),sale));
+ await assertFails(setDoc(doc(a,'transactions/newCash'),sale));
+ await assertFails(setDoc(doc(a,'transactions/newPix'),{...sale,paymentMethod:'pix'}));
+ await assertFails(setDoc(doc(a,'transactions/tipFake'),{...sale,tipCents:-1}));
+ await assertFails(setDoc(doc(b,'transactions/otherTenant'),sale));
+});

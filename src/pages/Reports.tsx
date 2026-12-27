@@ -29,6 +29,9 @@ import {
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuthStore } from '../store/auth';
+import { useTransactionStore } from '../store/transactions';
+import { useProfessionalStore } from '../store/professionals';
+import { saleReport,brl } from '../lib/commerceCore';
 
 const mockPerformanceData = [
   { name: 'Corte Degradê', uv: 4000, pv: 2400 },
@@ -42,7 +45,7 @@ const mockPieData = [
   { name: 'Serviços', value: 70 },
   { name: 'Produtos', value: 30 },
 ];
-const COLORS = ['#3b82f6', '#10b981'];
+const COLORS = ['#3b82f6', '#10b981','#94a3b8'];
 
 interface VoiceTrendItem {
   id: string;
@@ -66,6 +69,12 @@ export default function Reports() {
   const config = getConfig();
   const isDemo = useAuthStore(state => state.user?.isDemo === true);
 
+  const [period,setPeriod]=useState<'month'|'last-month'|'three-months'>('month');
+  const {transactions,isLoaded}=useTransactionStore();
+  const {professionals}=useProfessionalStore();
+  const report=saleReport(transactions,period);
+  const chartRows=isDemo?mockPerformanceData:report.ranked.slice(0,8).map(r=>({name:r.name,uv:r.units}));
+  const composition=isDemo?mockPieData:report.composition;
   const [aiInput, setAiInput] = useState('');
   const [aiResponse, setAiResponse] = useState('');
   
@@ -77,6 +86,7 @@ export default function Reports() {
   useEffect(() => {
     let isMounted = true;
     const fetchVoiceAnalytics = async () => {
+      if(!isDemo)return; // Do not query an unscoped cross-user analytics collection.
       try {
         const { db } = await import('../lib/firebase');
         const { collection, getDocs, limit, query, orderBy } = await import('firebase/firestore');
@@ -120,7 +130,7 @@ export default function Reports() {
 
     fetchVoiceAnalytics();
     return () => { isMounted = false; };
-  }, []);
+  }, [isDemo]);
 
   const askAI = () => {
      if (!aiInput.trim()) return;
@@ -143,20 +153,25 @@ export default function Reports() {
             <h1 className="text-3xl font-display font-semibold tracking-tight text-white mb-1">Relatórios Avançados</h1>
             <p className="text-slate-400 text-sm">Métricas e performance da sua {config.title.toLowerCase()}.</p>
          </div>
-         <select className="bg-[#0C1627] border border-[#1A2C47] rounded-lg px-4 py-2 text-sm text-slate-300 outline-none focus:border-blue-500">
-           <option>Este Mês</option>
-           <option>Mês Passado</option>
-           <option>Últimos 3 meses</option>
+         <select aria-label="Período do relatório" value={period} onChange={e=>setPeriod(e.target.value as typeof period)} className="bg-[#0C1627] border border-[#1A2C47] rounded-lg px-4 py-2 text-sm text-slate-300 outline-none focus:border-blue-500">
+           <option value="month">Este Mês</option>
+           <option value="last-month">Mês Passado</option>
+           <option value="three-months">Últimos 3 meses</option>
          </select>
       </div>
 
+      {!isDemo&&<><div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="glass-card p-4"><p className="text-xs text-slate-400">Venda confirmada no período</p><strong className="text-white text-2xl">{isLoaded?report.sales:'—'}</strong></div>
+        <div className="glass-card p-4"><p className="text-xs text-slate-400">Faturamento PDV registrado</p><strong className="text-white text-2xl">{isLoaded?brl(report.revenue):'—'}</strong></div>
+        <div className="glass-card p-4"><p className="text-xs text-slate-400">Ticket médio</p><strong className="text-white text-2xl">{isLoaded&&report.sales?brl(report.revenue/report.sales):'—'}</strong></div>
+      </div><p className="text-xs text-slate-400">{isLoaded?'Fonte: transações concluídas da empresa ativa. Gráficos de itens consideram quantidades e valores brutos de itens, antes de descontos. Não representam lucro, comissão liquidada ou saldo bancário.':'Aguardando leitura confirmada do Firestore — sem estimativas.'}{report.invalidItems>0?' Existem itens históricos inválidos não incluídos nos gráficos.':''}</p></>}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
          {/* Top Services */}
          <div className="col-span-2 glass-card p-6 border-[#1A2C47]">
-            <h3 className="text-lg font-semibold tracking-tight text-white mb-6">Top {config.terminology.service}s</h3>
+            <h3 className="text-lg font-semibold tracking-tight text-white mb-6">Itens vendidos · unidades</h3>
             <div className="h-[300px] w-full">
                <ResponsiveContainer width="100%" height="100%">
-                 <BarChart data={isDemo ? mockPerformanceData : []} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
+                 <BarChart data={chartRows} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
                    <XAxis dataKey="name" stroke="#64748b" tick={{fill: '#64748b', fontSize: 12}} tickLine={false} axisLine={false} />
                    <YAxis stroke="#64748b" tick={{fill: '#64748b', fontSize: 12}} tickLine={false} axisLine={false} />
@@ -173,12 +188,12 @@ export default function Reports() {
 
          {/* Distribution */}
          <div className="glass-card p-6 border-[#1A2C47] flex flex-col">
-            <h3 className="text-lg font-semibold tracking-tight text-white mb-2">Composição de Receita</h3>
+            <h3 className="text-lg font-semibold tracking-tight text-white mb-2">Valor bruto dos itens por tipo</h3>
             <div className="flex-1 min-h-[250px] relative">
                <ResponsiveContainer width="100%" height="100%">
                  <PieChart>
                    <Pie
-                     data={isDemo ? mockPieData : []}
+                     data={composition}
                      cx="50%"
                      cy="50%"
                      innerRadius={60}
@@ -186,7 +201,7 @@ export default function Reports() {
                      paddingAngle={5}
                      dataKey="value"
                    >
-                     {(isDemo ? mockPieData : []).map((entry, index) => (
+                     {composition.map((entry, index) => (
                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                      ))}
                    </Pie>
@@ -197,7 +212,7 @@ export default function Reports() {
                  </PieChart>
                </ResponsiveContainer>
                <div className="absolute inset-0 flex items-center justify-center flex-col pointer-events-none">
-                 <span className="text-2xl font-bold text-white">{isDemo ? "100%" : "Sem dados"}</span>
+                 <span className="text-2xl font-bold text-white">{isDemo?"Demo":isLoaded&&composition.length?brl(composition.reduce((n,x)=>n+x.value,0)):"Sem dados"}</span>
                </div>
             </div>
             <div className="mt-4 flex gap-4 justify-center">
@@ -213,6 +228,12 @@ export default function Reports() {
          </div>
       </div>
 
+      {!isDemo&&<section className="glass-card p-5 space-y-3"><h2 className="text-lg text-white font-semibold">Custos diretos registrados e gorjetas</h2><div className="grid grid-cols-2 sm:grid-cols-3 gap-3"><div><p className="text-xs text-slate-400">Gorjetas registradas separadamente</p><strong>{isLoaded?brl(report.tipCents/100):'—'}</strong></div><div><p className="text-xs text-slate-400">Custos unitários históricos capturados</p><strong>{isLoaded&&report.costUnits?brl(report.directCost):'—'}</strong></div><div><p className="text-xs text-slate-400">Cobertura de custo (unidades)</p><strong>{isLoaded&&report.totalUnits?report.costUnits+'/'+report.totalUnits:'—'}</strong></div></div><p className="text-xs text-slate-400">Custos não informados não são zero. DRE/lucro real não calculados sem custos completos, despesas e conciliação. Gorjeta não compõe o faturamento das vendas.</p></section>}
+      {!isDemo&&<section className="glass-card p-5"><h2 className="text-xl text-white font-semibold">Produção e comissão estimada por profissional</h2>
+        <p className="text-xs text-slate-400 mt-2">Valores brutos dos itens de vendas concluídas atribuídos ao profissional. Comissão calculada pelo percentual atual (estimativa, sem repasse). Contratos, taxas, custos e impostos exigem validação separada.</p>
+        {isLoaded&&report.byProfessional.length>0?<div className="overflow-x-auto"><table className="w-full mt-3 text-sm"><thead><tr className="text-left text-slate-400"><th className="p-2">Profissional</th><th className="p-2">Unidades</th><th className="p-2">Bruto</th><th className="p-2">Comissão estimada</th></tr></thead><tbody>{report.byProfessional.map(row=>{const pro=professionals.find(p=>p.id===row.id);const rate=pro?.commission;return <tr key={row.id} className="border-t border-[#1A2C47]"><td className="p-2">{pro?.name||(row.id?'Profissional não localizado':'Sem atribuição')}</td><td className="p-2">{row.units}</td><td className="p-2">{brl(row.gross)}</td><td className="p-2">{typeof rate==='number'&&rate>=0&&rate<=100?brl(row.gross*rate/100)+' ('+rate+'%)':'—'}</td></tr>;})}</tbody></table></div>:<p className="p-4 text-slate-400 text-sm">Sem dados confirmados neste período.</p>}
+        <p className="text-xs text-slate-500 mt-3">Lei Salão Parceiro: consulte os requisitos da <a className="underline text-cyan-300" href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2016/lei/l13352.htm" target="_blank" rel="noopener noreferrer">Lei 13.352/2016</a> com assessoria jurídica e contábil. O cálculo não substitui contrato ou homologação.</p>
+      </section>}
       {/* ========================================================================= */}
       {/* BELLA IA VOICE TRENDS CHART (RECHARTS) - TRACK USAGE BY TEAM */}
       {/* ========================================================================= */}

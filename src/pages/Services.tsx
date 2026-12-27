@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useNicheStore } from '../store/niche';
-import { Plus, Search, Edit, Trash2, Package, Tag, Filter, X, Sparkles } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Package, Tag, Filter, X, Sparkles, Printer, ArrowUpDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { useAuthStore } from '../store/auth';
+import { productMeta, stockState, expiryState, localDay, matchesCatalog, brl } from '../lib/commerceCore';
+import { catalogPhoto,safeCatalogPhoto } from '../lib/catalogPhoto';
+import { printLabels } from '../lib/commercePrint';
 
 const initialServices: CatalogItem[] = [
   { id: '1', name: 'Corte Degradê', category: 'Cabelo', price: 45.00, duration: '45 min', type: 'service' },
@@ -32,7 +35,7 @@ export default function Services() {
 
   const [activeTab, setActiveTab] = useState<'services' | 'products'>('services');
 
-  const { items, addItem, updateItem, deleteItem, seedCatalog } = useCatalogStore();
+  const { items, isLoaded, addItem, updateItem, adjustStock, deleteItem, seedCatalog } = useCatalogStore();
   
   // Drived sets
   const services = items.filter(i => i.type === 'service');
@@ -48,6 +51,24 @@ export default function Services() {
   const [newCategory, setNewCategory] = useState('');
   const [searchTerm, setSearchTerm] = useState(queryParam);
   const [sortOrder, setSortOrder] = useState<'none' | 'asc' | 'desc'>('none');
+  const [inventoryFilter,setInventoryFilter]=useState('all');
+  const [busy,setBusy]=useState(false);
+  const [adjustment,setAdjustment]=useState<{item:CatalogItem;direction:'in'|'out';quantity:string;reason:string}|null>(null);
+  const stockAlerts=products.filter(i=>['out','low'].includes(stockState(i))).length;
+  const expiryAlerts=products.filter(i=>['expired','soon'].includes(expiryState(i.expiryDate,localDay()))).length;
+  const [labelCopies,setLabelCopies]=useState(1);
+  const handlePrint=(rows:CatalogItem[])=>{
+    try{printLabels(rows,labelCopies);}catch(e){toast.error(e instanceof Error?e.message:'Falha na impressão.');}
+  };
+  const saveAdjustment=async()=>{
+    if(!adjustment||busy)return;
+    const quantity=Number(adjustment.quantity);
+    if(!Number.isSafeInteger(quantity)||quantity<=0){toast.error('Informe quantidade inteira maior que zero.');return;}
+    setBusy(true);
+    try{await adjustStock(adjustment.item.id,adjustment.direction==='in'?quantity:-quantity,adjustment.reason);setAdjustment(null);toast.success('Movimentação registrada.');}
+    catch(e){toast.error(e instanceof Error?e.message:'Não foi possível registrar a movimentação.');}
+    finally{setBusy(false);}
+  };
 
   useEffect(() => {
     if (queryParam) {
@@ -67,19 +88,28 @@ export default function Services() {
   };
 
   const handleSaveItem = async () => {
-    if (!currentItem.name) return;
-
-    if (modalMode === 'add') {
-      await addItem({ ...currentItem, id: Date.now().toString(), type: activeTab === 'services' ? 'service' : 'product' } as CatalogItem);
-    } else {
-      await updateItem(currentItem.id!, currentItem);
-    }
-    setIsModalOpen(false);
+    if (busy) return;
+    const name=currentItem.name?.trim()??'', price=currentItem.price;
+    if(!name||name.length>100||!Number.isFinite(price)||price!<0||!currentItem.category){toast.error('Informe nome, categoria e preço válidos.');return;}
+    const type=activeTab==='services'?'service':'product';
+    const id=modalMode==='add'?crypto.randomUUID():currentItem.id!;
+    try {
+      const cost=currentItem.unitCostCents??null;
+      if(cost!==null&&(!Number.isSafeInteger(cost)||cost<0))throw new Error('Custo inválido.');
+      let next:CatalogItem={id,name,price:price!,category:currentItem.category,type,photoData:safeCatalogPhoto(currentItem.photoData)??'',unitCostCents:cost};
+      if(type==='product'){
+        if(modalMode==='add'&&(!Number.isSafeInteger(currentItem.stock??0)||(currentItem.stock??0)<0))throw new Error('Estoque inicial inválido.');
+        next={...next,...productMeta({...currentItem,...next},products),...(modalMode==='add'?{stock:currentItem.stock??0}:{})};
+      }else next.duration=currentItem.duration??'30 min';
+      setBusy(true);
+      if(modalMode==='add')await addItem(next);else await updateItem(id,next);
+      setIsModalOpen(false);toast.success('Item salvo.');
+    }catch(e){toast.error(e instanceof Error?e.message:'Não foi possível salvar.');}
+    finally{setBusy(false);}
   };
-
   const handleDeleteItem = async (id: string, type: 'service' | 'product') => {
-    if (confirm(`Tem certeza que deseja excluir?`)) {
-      await deleteItem(id);
+    if (confirm('Tem certeza que deseja excluir?')) {
+      try{await deleteItem(id);toast.success('Item excluído.');}catch(e){toast.error(e instanceof Error?e.message:'Não foi possível excluir.');}
     }
   };
 
@@ -97,7 +127,9 @@ export default function Services() {
   };
 
   const data = activeTab === 'services' ? services : products;
-  let filteredData = data.filter(item => item.name.toLowerCase().includes(searchTerm.toLowerCase()));
+  let filteredData = data.filter(item=>matchesCatalog(item,searchTerm)).filter(item=>activeTab==='services'||inventoryFilter==='all'||
+    (inventoryFilter==='low'&&['out','low'].includes(stockState(item)))||
+    (inventoryFilter==='expiry'&&['soon','expired'].includes(expiryState(item.expiryDate,localDay()))));
   if (sortOrder === 'asc') {
     filteredData.sort((a, b) => a.price - b.price);
   } else if (sortOrder === 'desc') {
@@ -107,6 +139,16 @@ export default function Services() {
   return (
     <div className="flex flex-col gap-6 max-w-7xl mx-auto h-full relative">
       
+      {adjustment&&<div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Movimentar estoque">
+         <form onSubmit={e=>{e.preventDefault();void saveAdjustment();}} className="bg-[#0C1627] rounded-2xl border border-[#1A2C47] p-5 max-w-sm w-full space-y-4">
+           <h2 className="font-bold text-white text-xl">Movimentar estoque</h2><p className="text-slate-400">{adjustment.item.name}</p>
+           <label className="block text-sm text-slate-300">Tipo<select value={adjustment.direction} onChange={e=>setAdjustment({...adjustment,direction:e.target.value as 'in'|'out'})} className="block w-full p-2 mt-1 rounded bg-[#09111D] border border-[#1A2C47]"><option value="in">Entrada</option><option value="out">Saída / ajuste</option></select></label>
+           <label className="block text-sm text-slate-300">Quantidade<input type="number" required min={1} step={1} value={adjustment.quantity} onChange={e=>setAdjustment({...adjustment,quantity:e.target.value})} className="block w-full p-2 mt-1 rounded bg-[#09111D] border border-[#1A2C47]"/></label>
+           <label className="block text-sm text-slate-300">Motivo<input required maxLength={120} value={adjustment.reason} onChange={e=>setAdjustment({...adjustment,reason:e.target.value})} className="block w-full p-2 mt-1 rounded bg-[#09111D] border border-[#1A2C47]"/></label>
+           <div className="flex gap-2"><button type="button" disabled={busy} onClick={()=>setAdjustment(null)} className="flex-1 p-3 rounded-lg bg-slate-800">Cancelar</button><button disabled={busy} className="flex-1 p-3 bg-blue-600 text-white rounded-lg">Salvar</button></div>
+           <p className="text-xs text-slate-500">Ajuste usa o estoque atualizado no banco. Registra a última movimentação manual; não é histórico completo de lotes.</p>
+         </form>
+      </div>}
       {/* Item Modal (Service/Product) */}
       <AnimatePresence>
         {isModalOpen && (
@@ -120,7 +162,7 @@ export default function Services() {
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-[#0C1627] border border-[#1A2C47] rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col"
+              className="bg-[#0C1627] border border-[#1A2C47] rounded-2xl w-full max-w-lg max-h-[90dvh] shadow-2xl overflow-y-auto flex flex-col"
             >
               <div className="p-6 border-b border-[#1A2C47] flex items-center justify-between bg-[#09111D]">
                 <h3 className="text-xl font-semibold text-white">
@@ -187,12 +229,26 @@ export default function Services() {
                           <input 
                             type="number" 
                             value={currentItem.stock ?? 0}
+                            disabled={modalMode==='edit'} min="0" step="1"
                             onChange={(e) => setCurrentItem({ ...currentItem, stock: parseInt(e.target.value) || 0 })}
                             className="w-full bg-[#09111D] border border-[#1A2C47] rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-blue-500 transition-colors"
                           />
                        </div>
                     )}
                  </div>
+                 <label className="block text-xs text-slate-400">Custo direto unitário (R$) — opcional<input type="number" min={0} step=".01" value={currentItem.unitCostCents==null?'':currentItem.unitCostCents/100} onChange={e=>setCurrentItem(v=>({...v,unitCostCents:e.target.value===''?null:Math.round(Number(e.target.value)*100)}))} className="block p-2 mt-1 rounded border border-[#1A2C47] bg-[#09111D] text-white w-full"/></label>
+                 <div className="flex gap-3 items-center">
+                   {safeCatalogPhoto(currentItem.photoData)?<img src={safeCatalogPhoto(currentItem.photoData)} alt="Foto escolhida" className="w-20 h-20 object-cover rounded-lg"/>:<span className="w-20 h-20 grid place-items-center bg-[#09111D] rounded-lg text-xs text-slate-500">Sem foto</span>}
+                   <div className="flex-1 min-w-0"><label className="block text-xs text-slate-400">Foto real do item (opcional)<input type="file" disabled={busy} accept="image/jpeg,image/png,image/webp" className="block w-full text-xs mt-2" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setBusy(true);try{const photoData=await catalogPhoto(file);setCurrentItem(v=>({...v,photoData}));}catch(err){toast.error(err instanceof Error?err.message:'Falha ao processar foto.');}finally{setBusy(false);}}}/></label>
+                   {currentItem.photoData&&<button type="button" onClick={()=>setCurrentItem(v=>({...v,photoData:''}))} className="mt-2 text-xs text-rose-400">Remover foto</button>}<p className="text-xs text-slate-500 mt-2">JPG/PNG/WebP até 5 MB, reduzida e guardada no catálogo privado.</p></div>
+                 </div>
+                 {activeTab==='products'&&<div className="grid gap-3 sm:grid-cols-2">
+                   <label className="text-xs text-slate-400">SKU interno<input maxLength={40} value={currentItem.sku??''} onChange={e=>setCurrentItem({...currentItem,sku:e.target.value})} className="mt-1 w-full rounded-lg bg-[#09111D] border border-[#1A2C47] p-2 text-white" placeholder="PROD-001"/></label>
+                   <label className="text-xs text-slate-400">Código de barras (EAN-8/13)<input inputMode="numeric" maxLength={13} value={currentItem.barcode??''} onChange={e=>setCurrentItem({...currentItem,barcode:e.target.value})} className="mt-1 w-full rounded-lg bg-[#09111D] border border-[#1A2C47] p-2 text-white" placeholder="Código do fabricante"/></label>
+                   <label className="text-xs text-slate-400">Estoque mínimo<input type="number" min={0} step={1} value={currentItem.minStock??0} onChange={e=>setCurrentItem({...currentItem,minStock:Number(e.target.value)})} className="mt-1 w-full rounded-lg bg-[#09111D] border border-[#1A2C47] p-2 text-white"/></label>
+                   <label className="text-xs text-slate-400">Validade de referência<input type="date" value={currentItem.expiryDate??''} onChange={e=>setCurrentItem({...currentItem,expiryDate:e.target.value})} className="mt-1 w-full rounded-lg bg-[#09111D] border border-[#1A2C47] p-2 text-white"/></label>
+                   <p className="sm:col-span-2 text-xs text-slate-500">Validade única de referência; não controla lotes. Para alterar unidades existentes, use Movimentar estoque.</p>
+                 </div>}
               </div>
 
               <div className="p-6 border-t border-[#1A2C47] flex gap-3 bg-[#09111D]">
@@ -203,7 +259,7 @@ export default function Services() {
                    Cancelar
                  </button>
                  <button 
-                   onClick={handleSaveItem}
+                   onClick={handleSaveItem} disabled={busy}
                    className="flex-1 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl transition-all shadow-[0_0_15px_rgba(37,99,235,0.3)]"
                  >
                    Salvar Item
@@ -274,7 +330,7 @@ export default function Services() {
         )}
       </AnimatePresence>
 
-      <div className="flex items-center justify-between bg-[#0C1627] p-6 rounded-2xl border border-[#1A2C47]">
+      <div className="flex flex-wrap gap-3 items-center justify-between bg-[#0C1627] p-6 rounded-2xl border border-[#1A2C47]">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-white mb-1">
             Serviços & Produtos
@@ -334,15 +390,20 @@ export default function Services() {
         </button>
       </div>
 
+      {activeTab==='products'&&<div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="glass-card p-4"><p className="text-slate-400 text-xs">Produtos cadastrados</p><strong className="text-white text-xl">{isLoaded?products.length:'—'}</strong></div>
+        <div className="glass-card p-4"><p className="text-slate-400 text-xs">Sem estoque / mínimo</p><strong className="text-amber-400 text-xl">{isLoaded?stockAlerts:'—'}</strong></div>
+        <div className="glass-card p-4"><p className="text-slate-400 text-xs">Validade vencida / 30 dias</p><strong className="text-rose-400 text-xl">{isLoaded?expiryAlerts:'—'}</strong></div>
+      </div>}
       <div className="glass-card flex flex-col flex-1 border-[#1A2C47]">
-         <div className="p-4 border-b border-[#1A2C47] flex gap-4 bg-[#09111D]">
+         <div className="p-4 border-b border-[#1A2C47] flex flex-wrap gap-3 bg-[#09111D]">
             <div className="relative flex-1">
                <Search className="w-4 h-4 absolute left-3 top-3 text-slate-500" />
                <input 
                  type="text" 
                  value={searchTerm}
                  onChange={(e) => setSearchTerm(e.target.value)}
-                 placeholder={`Buscar ${activeTab === 'services' ? 'serviços' : 'produtos'}...`}
+                 placeholder={activeTab==='services'?'Buscar serviços…':'Buscar por nome, SKU ou EAN…'}
                  className="w-full bg-[#0C1627] border border-[#1A2C47] rounded-xl pl-10 pr-4 py-2 focus:outline-none focus:border-blue-500 text-white placeholder-slate-500 transition-colors"
                />
             </div>
@@ -355,9 +416,11 @@ export default function Services() {
               <option value="asc">Price Low to High</option>
               <option value="desc">Price High to Low</option>
             </select>
-            <button className="px-4 bg-[#0C1627] border border-[#1A2C47] text-slate-300 rounded-xl flex items-center gap-2 hover:bg-[#1A2C47]">
-               <Filter className="w-4 h-4" /> Filtrar
-            </button>
+            {activeTab==='products'&&<>
+              <select aria-label="Filtrar estoque" value={inventoryFilter} onChange={e=>setInventoryFilter(e.target.value)} className="p-2 bg-[#0C1627] border border-[#1A2C47] rounded-lg text-white"><option value="all">Todos</option><option value="low">Estoque baixo</option><option value="expiry">Validade próxima/vencida</option></select>
+              <label className="text-xs text-slate-400 flex items-center gap-2">Cópias<input aria-label="Cópias por etiqueta" type="number" min={1} max={100} value={labelCopies} onChange={e=>setLabelCopies(Number(e.target.value))} className="w-16 p-2 rounded bg-[#0C1627] border border-[#1A2C47] text-white"/></label>
+              <button onClick={()=>handlePrint(filteredData)} disabled={!filteredData.length} className="p-2 bg-blue-600 text-white rounded-lg flex items-center gap-2 disabled:opacity-40"><Printer size={16}/> Etiquetas filtradas</button>
+            </>}
          </div>
 
          <div className="flex-1 overflow-auto p-4">
@@ -389,18 +452,20 @@ export default function Services() {
                   </div>
                ) : (
                   filteredData.map((item) => (
-                    <div key={`item-${item.id}`} className="flex items-center justify-between p-4 bg-[#0C1627] hover:bg-[#1A2C47]/50 rounded-xl border border-[#1A2C47] transition-colors group">
+                    <div key={`item-${item.id}`} className="flex flex-wrap gap-3 items-center justify-between p-4 bg-[#0C1627] hover:bg-[#1A2C47]/50 rounded-xl border border-[#1A2C47] transition-colors group">
                        <div className="flex items-center gap-4">
                           <div className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold text-sm ${item.type === 'service' ? 'bg-cyan-500/10 text-cyan-400' : 'bg-emerald-500/10 text-emerald-400'}`}>
-                             {item.name.charAt(0)}
+                             {safeCatalogPhoto(item.photoData)?<img src={safeCatalogPhoto(item.photoData)} alt={item.name} className="rounded-lg w-full h-full object-cover"/>:item.name.charAt(0)}
                           </div>
                           <div>
                              <h4 className="text-white font-medium">{item.name}</h4>
                              <span className="text-xs text-slate-400 uppercase tracking-wider">{item.category}</span>
+                             {item.type==='product'&&<div className="flex flex-wrap gap-2 text-xs text-slate-400">{item.sku&&<span>SKU {item.sku}</span>}{item.barcode&&<span>EAN {item.barcode}</span>}{item.expiryDate&&<span className={expiryState(item.expiryDate,localDay())==='expired'?'text-red-400':'text-amber-300'}>Validade: {item.expiryDate}</span>}</div>}
+                             {item.type==='product'&&item.lastStockAdjustment&&<p className="text-xs text-slate-500">Último ajuste manual: {item.lastStockAdjustment.delta>0?'+':''}{item.lastStockAdjustment.delta} · {item.lastStockAdjustment.reason}</p>}
                           </div>
                        </div>
 
-                       <div className="flex items-center gap-8">
+                       <div className="flex flex-wrap items-center gap-4">
                           {item.type === 'service' ? (
                              <div className="text-right">
                                 <p className="text-sm font-semibold text-slate-300">{item.duration}</p>
@@ -409,17 +474,21 @@ export default function Services() {
                           ) : (
                              <div className="text-right">
                                 <p className={`text-sm font-semibold ${(item.stock || 0) > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                                  {(item.stock || 0) > 0 ? `${item.stock} un` : 'Sem estoque'}
+                                  {stockState(item)==='unknown'?'Não informado':stockState(item)==='out'?'Sem estoque':item.stock+' un'}
                                 </p>
-                                <p className="text-xs text-slate-500 uppercase tracking-wider">Estoque</p>
+                                <p className="text-xs text-slate-500 uppercase tracking-wider">{stockState(item)==="low"?"Abaixo do mínimo":"Estoque"}</p>
                              </div>
                           )}
                           
                           <div className="text-right w-24">
-                             <p className="text-lg font-bold text-blue-400 font-sans">R$ {item.price.toFixed(2)}</p>
+                             <p className="text-lg font-bold text-blue-400 font-sans">{brl(item.price)}</p>
                           </div>
 
                           <div className="flex gap-2">
+                             {item.type==='product'&&<>
+                              <button title="Movimentar estoque" aria-label={'Movimentar estoque de '+item.name} onClick={()=>setAdjustment({item,direction:'in',quantity:'1',reason:''})} className="p-2 rounded-lg bg-[#09111D] border border-[#1A2C47] text-emerald-400"><ArrowUpDown size={16}/></button>
+                              <button title="Imprimir etiqueta" aria-label={'Imprimir etiqueta de '+item.name} onClick={()=>handlePrint([item])} className="p-2 rounded-lg bg-[#09111D] border border-[#1A2C47] text-cyan-400"><Printer size={16}/></button>
+                             </>}
                              <button 
                                onClick={() => handleOpenModal('edit', item)}
                                className="p-2 bg-[#09111D] text-slate-400 hover:text-white border border-[#1A2C47] rounded-lg transition-colors cursor-pointer"

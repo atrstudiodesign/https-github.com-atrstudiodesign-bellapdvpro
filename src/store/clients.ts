@@ -76,13 +76,15 @@ export const useClientStore = create<ClientStore>((set) => ({
 
 export const subscribeToClients = () => {
   const auth = getAuth();
-  if (!auth.currentUser) return () => {};
-  
-  const q = query(collection(db, 'clients'), where('ownerId', '==', currentFirebaseTenantId() || auth.currentUser.uid));
-  return onSnapshot(q, (snapshot) => {
-    const clients = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Client));
+  const tenantId=currentFirebaseTenantId();
+  if(!auth.currentUser||!tenantId)return()=>{};
+  const q=query(collection(db,'clients'),where('ownerId','==',tenantId));
+  return onSnapshot(q,snapshot=>{
+    if(currentFirebaseTenantId()!==tenantId)return;
+    const clients=snapshot.docs.map(doc=>({...doc.data(),id:doc.id} as Client));
     useClientStore.getState().setClients(clients);
   }, (error) => {
+    if(currentFirebaseTenantId()===tenantId)useClientStore.setState({clients:[],isLoaded:false});
     console.error('Error fetching clients:', error);
   });
 };

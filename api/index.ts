@@ -1,3 +1,4 @@
+import { providerStatus } from '../src/lib/commerceProviders';
 import dotenv from 'dotenv';
 dotenv.config();
 
@@ -464,6 +465,17 @@ app.use('/api', async (req, res, next) => {
   // Appointments (Simula disparo de evento)
   app.post('/api/appointments', (_req, res) => {
       res.status(410).json({ error: 'Agendamentos são persistidos diretamente no Firestore do tenant.' });
+  });
+
+  // Read-only capability matrix. Protected by verified Firebase identity/tenant middleware.
+  // Credential-bearing, arbitrary provider URLs, fiscal submission and payment callbacks are not accepted.
+  app.get('/api/commerce/providers', (_req,res)=>{
+    res.setHeader('Cache-Control','no-store');
+    res.json({providers:providerStatus(),paymentEnabled:false,fiscalEnabled:false});
+  });
+  app.use('/api/commerce',(_req,res)=>{
+    res.setHeader('Cache-Control','no-store');
+    res.status(503).json({code:'PARTNER_HOMOLOGATION_REQUIRED',error:'Integração comercial não homologada.'});
   });
 
   // WhatsApp: fail closed. No caller-provided destination, credentials, redirect or fake receipt.

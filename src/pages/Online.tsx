@@ -1,3 +1,4 @@
+import CommercialRecords from '../components/settings/CommercialRecords';
 import React, { useState, useEffect } from 'react';
 import { useNicheStore } from '../store/niche';
 import { useCatalogStore } from '../store/catalog';
@@ -8,11 +9,14 @@ import { toast, Toaster } from 'sonner';
 import { db, auth } from '../lib/firebase';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { useAuthStore } from '../store/auth';
+import { printCommercialDocument } from '../lib/commercePrint';
+import { Link } from 'react-router-dom';
 
 export default function Online({ publicMode = false }: { publicMode?: boolean }) {
   const { currentNiche, setNiche, getConfig } = useNicheStore();
   const config = getConfig();
   const isDemo = useAuthStore(state => state.user?.isDemo === true);
+  const companyName=useAuthStore(state=>state.user?.name)||"Bella PDV";
 
   const { items, setItems } = useCatalogStore();
   const { addAppointment } = useAppointmentStore();
@@ -24,44 +28,12 @@ export default function Online({ publicMode = false }: { publicMode?: boolean })
   const nicheParam = urlParams.get('niche');
 
   const [activeColor, setActiveColor] = useState('#3b82f6');
-  const [allowAutoRegister, setAllowAutoRegister] = useState(true);
-  const [onlinePayments, setOnlinePayments] = useState(true);
+  const [allowAutoRegister, setAllowAutoRegister] = useState(false);
+  const [onlinePayments, setOnlinePayments] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Load custom niche if specified in public URL
-  useEffect(() => {
-    if (nicheParam) {
-      setNiche(nicheParam as any);
-    }
-  }, [nicheParam, setNiche]);
-
-  // Load catalog in public mode if unauthenticated or visiting public route
-  useEffect(() => {
-    let isSubscribed = true;
-    const fetchPublicCatalog = async () => {
-      const merchantUid = merchantIdParam || localStorage.getItem('last_merchant_uid') || 'public';
-      if (merchantUid !== 'public') {
-        setLoading(true);
-        try {
-          const q = query(collection(db, 'catalog'), where('ownerId', '==', merchantUid));
-          const snapshot = await getDocs(q);
-          if (isSubscribed) {
-            const catalogItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
-            setItems(catalogItems);
-          }
-        } catch (err) {
-          console.error('Error fetching public catalog:', err);
-        } finally {
-          if (isSubscribed) setLoading(false);
-        }
-      }
-    };
-
-    if (isActuallyPublic) {
-      fetchPublicCatalog();
-    }
-  }, [setItems, isActuallyPublic, merchantIdParam]);
-
+  // Public entry point now redirects to the explicitly published listing.
+  // The authenticated catalog preview must never load another merchant or mutate global catalog state.
   // Mobile WebApp Simulator UI State
   const [previewScreen, setPreviewScreen] = useState<'catalog' | 'cart' | 'booking' | 'success'>('catalog');
   const [cart, setCart] = useState<any[]>([]);
@@ -71,12 +43,10 @@ export default function Online({ publicMode = false }: { publicMode?: boolean })
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
 
-  const merchantUid = (!auth.currentUser || auth.currentUser.isAnonymous) 
-    ? (merchantIdParam || localStorage.getItem('last_merchant_uid') || 'public') 
-    : (auth.currentUser.uid);
+  const merchantUid=useAuthStore(s=>s.user?.companyId||s.user?.id)||'';
 
   const handleCopyLink = () => {
-    const url = `${window.location.origin}/menu-view?merchant=${merchantUid}&niche=${config.type}`;
+    const url=window.location.origin+'/estabelecimento/'+encodeURIComponent(merchantUid);
     navigator.clipboard.writeText(url);
     toast.success('Link do Catálogo copiado para área de transferência!');
   };
@@ -138,37 +108,9 @@ export default function Online({ publicMode = false }: { publicMode?: boolean })
   };
 
   const handleBookNow = async () => {
-    if (!clientName || !clientPhone) {
-      toast.error('Informe seu Nome e Celular para confirmar.');
-      return;
-    }
-
-    const compiledServiceNames = cart.map(i => i.name).join(', ');
-    const toastId = toast.loading('Processando seu agendamento...');
-    
-    try {
-      // Create live appointment linked back to Agenda
-      await addAppointment({
-        id: `online-${Date.now()}`,
-        client: clientName,
-        clientPhone: clientPhone,
-        service: compiledServiceNames,
-        time: selectedTime,
-        date: new Date().toISOString().split('T')[0], // Book for today/tomorrow
-        employee: selectedPro,
-        status: 'pending'
-      });
-
-      toast.success('Agendamento Enviado com Sucesso!', {
-        id: toastId,
-        description: isDemo ? 'Agendamento de demonstração registrado somente nesta sessão.' : 'Agendamento registrado.'
-      });
-
-      setPreviewScreen('success');
-    } catch (error: any) {
-      console.error(error);
-      toast.error(`Erro ao salvar agendamento: ${error.message || error}`, { id: toastId });
-    }
+    if (!clientName || !clientPhone) {toast.error('Preencha os dados para visualizar a prévia.');return;}
+    toast.info('Simulação de agendamento. Nenhuma reserva foi gravada.');
+    setPreviewScreen('success');
   };
 
   const resetSimulator = () => {
@@ -429,7 +371,7 @@ export default function Online({ publicMode = false }: { publicMode?: boolean })
      );
   };
 
-  const currentPublicLink = `${window.location.origin}/menu-view?merchant=${merchantUid}&niche=${config.type}`;
+  const currentPublicLink=window.location.origin+'/estabelecimento/'+encodeURIComponent(merchantUid);
 
   if (isActuallyPublic) {
     return (
@@ -447,13 +389,16 @@ export default function Online({ publicMode = false }: { publicMode?: boolean })
       <div className="max-w-5xl mx-auto">
         <div className="mb-0">
            <h1 className="text-3xl font-display font-semibold tracking-tight text-white mb-2">Catálogo & Agendamento Online</h1>
-           <p className="text-slate-400 font-medium">Personalize seu link público para clientes acessarem seus serviços e realizarem o autoagendamento online.</p>
+           <p className="text-slate-400 font-medium">Visualize o catálogo privado e publique apenas os serviços que escolher. Reserva pública ainda depende de homologação.</p>
         </div>
 
+        <CommercialRecords mode="documents"/>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
            <div className="space-y-6">
               <div className="bg-[#0C1627] border border-[#1A2C47] rounded-2xl p-6">
-                 <h2 className="text-lg font-semibold text-white mb-4">Seu Link Público Real</h2>
+                 <h2 className="text-lg font-semibold text-white mb-4">Catálogo público</h2>
+                 <p className="text-xs text-slate-400 mb-3">O link mostra apenas uma ficha publicada explicitamente. Catálogo privado e estoque não são publicados automaticamente.</p>
+                 <div className="flex flex-wrap gap-2 mb-4"><Link to="/divulgar/publicar" className="text-sm text-cyan-400 underline">Editar/publicar ficha</Link><button onClick={()=>{try{printCommercialDocument({kind:'catalog',company:companyName,items:items.map(i=>({...i,quantity:1}))});}catch(e){toast.error(e instanceof Error?e.message:'Falha ao imprimir catálogo.');}}} className="text-sm text-cyan-400 underline">Imprimir catálogo privado</button></div>
                  
                  <div className="flex items-center gap-3 mb-6">
                     <div className="flex-1 bg-[#050B14] border border-[#1A2C47] rounded-lg px-4 py-3 text-slate-300 font-mono text-sm truncate select-all">
@@ -513,7 +458,7 @@ export default function Online({ publicMode = false }: { publicMode?: boolean })
                     <label className="flex items-center gap-3 p-3.5 border border-[#1A2C47] rounded-xl cursor-pointer hover:border-emerald-500/50 transition-colors">
                        <input 
                          type="checkbox" 
-                         checked={onlinePayments} 
+                         checked={false} disabled 
                          onChange={(e) => setOnlinePayments(e.target.checked)}
                          className="accent-emerald-500 w-4 h-4" 
                        />
@@ -523,7 +468,7 @@ export default function Online({ publicMode = false }: { publicMode?: boolean })
                     <label className="flex items-center gap-3 p-3.5 border border-[#1A2C47] rounded-xl cursor-pointer hover:border-[#3b82f6]/50 transition-colors">
                        <input 
                          type="checkbox" 
-                         checked={allowAutoRegister} 
+                         checked={false} disabled 
                          onChange={(e) => setAllowAutoRegister(e.target.checked)}
                          className="accent-blue-500 w-4 h-4" 
                        />

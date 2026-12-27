@@ -1,3 +1,4 @@
+import CommercialRecords from '../components/settings/CommercialRecords';
 import { useState } from 'react';
 import { Package, Plus, Search, Scissors, Calendar, Shield, CreditCard, ChevronDown } from 'lucide-react';
 import { useNicheStore } from '../store/niche';
@@ -15,7 +16,11 @@ const mockClubs = [
   { id: 'c2', name: 'Assinatura Premium', price: 349.90, subscribers: 12, isActive: true },
 ];
 
-export default function Packages() {
+export default function Packages(){
+ const isDemo=useAuthStore(s=>s.user?.isDemo===true);
+ return isDemo?<DemoPackages/>:<CommercialRecords mode="plans"/>;
+}
+function DemoPackages() {
   const { getConfig } = useNicheStore();
   const config = getConfig();
   const isDemo = useAuthStore(state => state.user?.isDemo === true);

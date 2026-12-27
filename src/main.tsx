@@ -1,7 +1,7 @@
 import { AnalyticsConsent } from './components/AnalyticsConsent';
 import { StrictMode, ReactNode, Suspense, lazy, useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { Analytics } from '@vercel/analytics/react';
 import { useAuthStore } from './store/auth';
@@ -82,6 +82,11 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+function PublicMenuRedirect(){
+  const [params]=useSearchParams();const merchant=params.get('merchant')??'';
+  return <Navigate replace to={/^[a-zA-Z0-9_-]{1,128}$/.test(merchant)?'/estabelecimento/'+encodeURIComponent(merchant):'/explorar'}/>;
+}
+
 function PublicRouteWrapper({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
@@ -122,7 +127,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/funcionario" element={<Suspense fallback={<StartupScreen />}><EmployeePortal /></Suspense>} />
             <Route path="/portal-funcionario" element={<Navigate to="/funcionario" replace />} />
             <Route path="/totem-view" element={<PublicRouteWrapper><Suspense fallback={<StartupScreen />}><Totem publicMode={true} /></Suspense></PublicRouteWrapper>} />
-            <Route path="/menu-view" element={<PublicRouteWrapper><Suspense fallback={<StartupScreen />}><Online publicMode={true} /></Suspense></PublicRouteWrapper>} />
+            <Route path="/menu-view" element={<PublicMenuRedirect/>} />
             <Route 
               path="/admin" 
               element={

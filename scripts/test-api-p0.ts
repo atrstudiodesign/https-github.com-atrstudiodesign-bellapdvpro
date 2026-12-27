@@ -70,6 +70,21 @@ test('API runtime: anonymous users rejected; Asaas is fail-closed for verified t
       assert.equal(result.status,503,route);
       assert.equal((await result.json()).code,'WHATSAPP_TENANT_PROVIDER_DISABLED');
     }
+    const commerce='/api/commerce';
+    assert.equal((await req(commerce+'/providers')).status,401);
+    assert.equal((await req(commerce+'/providers','GET',jwt({companyId:'tenant-a'}),'tenant-b')).status,403);
+    const partners=await req(commerce+'/providers','GET',jwt({companyId:'tenant-a'}),'tenant-a');
+    assert.equal(partners.status,200);
+    const partnerData=await partners.json();
+    assert.equal(partnerData.providers.length,4);
+    assert.ok(partnerData.providers.every((p:any)=>p.connected===false&&p.available===false));
+    for(const route of ['/stone/sale','/tefway/pay','/tecnosign/certificate','/yzy/advance','/fiscal/emit']) {
+      assert.equal((await req(commerce+route,'POST')).status,401);
+      assert.equal((await req(commerce+route,'POST',jwt({companyId:'tenant-a'}),'tenant-b')).status,403);
+      const refused=await req(commerce+route,'POST',jwt({companyId:'tenant-a'}),'tenant-a',{endpoint:'https://example.invalid/',token:'fixture'});
+      assert.equal(refused.status,503);
+      assert.equal((await refused.json()).code,'PARTNER_HOMOLOGATION_REQUIRED');
+    }
     assert.equal(outboundCalls,0);
   } finally {
     globalThis.fetch = originalFetch;
