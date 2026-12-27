@@ -320,13 +320,13 @@ export default function Integrations() {
                                  <p className="text-xs text-slate-400">Ads, Analytics & Pixel</p>
                               </div>
                            </div>
-                           <span className="text-[10px] text-green-400 bg-green-400/10 px-2 py-1 rounded-full font-bold uppercase tracking-widest border border-green-500/20"><CheckCircle className="w-3 h-3 inline" /> Ativo</span>
+                           <span className="text-[10px] text-amber-400 bg-amber-400/10 px-2 py-1 rounded-full font-bold uppercase tracking-widest border border-amber-500/20">Não configurado</span>
                         </div>
                         <p className="text-sm text-slate-300 mb-6 leading-relaxed">
-                           Eventos de agendamento e compra são enviados via Server-side CAPI para Meta e GA4.
+                           Pixel/CAPI da Meta ainda não configurados (simulação). A medição GA4 do site roda com consentimento; agendamento e compra ainda não são enviados.
                         </p>
                      </div>
-                     <button onClick={() => toast.success('Gerenciador de Pixels aberto em nova guia (Simulação)')} className="w-full py-2.5 rounded-lg border border-[#1A2C47] text-white hover:bg-[#1A2C47] transition-colors font-medium text-sm">
+                     <button onClick={() => toast.info('Pixel/CAPI ainda não configurados — simulação, nenhum dado é enviado.')} className="w-full py-2.5 rounded-lg border border-[#1A2C47] text-white hover:bg-[#1A2C47] transition-colors font-medium text-sm">
                         Configurar Pixels
                      </button>
                   </div>

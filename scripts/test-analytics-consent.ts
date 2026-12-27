@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {BELLA_GA4,createBellaAnalytics,sanitizedParams,publicRoute} from '../src/lib/analyticsCore';
+import {BELLA_GA4,allowedEvent,createBellaAnalytics,sanitizedParams,publicRoute} from '../src/lib/analyticsCore';
 import {readFileSync} from 'node:fs';
 function fixture(){
  let path='/landing',host='bellapdvpro.vercel.app',protocol='https:',consent=false,installs=0,disabled=false;
@@ -45,3 +45,5 @@ test('page and event parameters never emit raw PII or identifiers',()=>{
  const raw=readFileSync('index.html','utf8');assert.ok(!raw.includes('https://www.googletagmanager.com/gtag/js?id='));
  for(const path of ['src/services/analytics.ts','src/services/analyticsService.ts'])assert.equal(readFileSync(path,'utf8').includes('firebase/analytics'),false);
 });
+
+test('business events login/trial_started allowed; purchase/schedule not invented',()=>{assert.equal(allowedEvent('login'),true);assert.equal(allowedEvent('trial_started'),true);assert.equal(allowedEvent('purchase'),false);});

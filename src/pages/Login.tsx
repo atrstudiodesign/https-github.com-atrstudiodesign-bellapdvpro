@@ -345,6 +345,7 @@ function LoginContent() {
           const message='Cadastro não provisionado. Contate o suporte para concluir sua ativação.';
           setLoginError(message); toast.error(message); return;
         }
+        trackEvent('login', { method: 'email' });
         const profile:Record<string,any>=snapshot.exists()?snapshot.data():{};
         const tenantId = typeof profile.companyId === 'string' && profile.companyId ? profile.companyId : uid;
         const companyData = {
@@ -469,6 +470,7 @@ function LoginContent() {
       const result=await signInWithPopup(auth,new GoogleAuthProvider());
       const uid=result.user.uid;
       let snapshot=await getDoc(doc(db,'users',uid));
+      const provisionedNow=isRegister && !snapshot.exists();
       if(!snapshot.exists() && !await hasPlatformAdminClaim(result.user)) {
         if(!isRegister){
           await signOut(auth); useAuthStore.getState().setUser(null);
@@ -486,6 +488,8 @@ function LoginContent() {
       const profile:Record<string,any>=snapshot.exists()?snapshot.data():{};
       if(snapshot.exists()) await setDoc(doc(db,'users',uid),{lastLogin:new Date().toISOString()},{merge:true}).catch(()=>undefined);
 
+      trackEvent(provisionedNow ? 'sign_up' : 'login', { method: 'google', ...(provisionedNow ? { trial_days: 30 } : {}) });
+      if (provisionedNow) void logBellaEvent('trial_started', { source: 'signup_form', trial_days: 30 });
       const niche = typeof profile.niche === 'string' ? profile.niche as NicheType : selectedNiche;
       setNiche(niche);
       await retryAuth();

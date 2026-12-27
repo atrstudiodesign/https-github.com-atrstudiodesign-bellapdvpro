@@ -15,7 +15,7 @@ export function publicRoute(path:string):{path:string;title:string}|null {
  if(/^\/(?:estabelecimento|profissional)\/[A-Za-z0-9_-]+$/.test(path))return {path:'/perfil-publico',title:'Bella PDV Pro — perfil público'};
  return null;
 }
-const events=new Set(['page_view','start_trial_click','select_plan','demo_request_click','demo_open','whatsapp_open','signup_intent','signup_started','sign_up','generate_lead','form_abandoned','lead_capture_attempt','android_apk_download','windows_installer_download','how_it_works_click','how_it_works_view','login_click','lead_form_attempt']);
+const events=new Set(['page_view','start_trial_click','select_plan','demo_request_click','demo_open','whatsapp_open','signup_intent','signup_started','sign_up','login','trial_started','generate_lead','form_abandoned','lead_capture_attempt','android_apk_download','windows_installer_download','how_it_works_click','how_it_works_view','login_click','lead_form_attempt']);
 const categories:Record<string,readonly string[]> = {
  lead_type:['whatsapp','form','instant_demo','trial_signup'],
  form_name:['signup_form','demo_lead_modal','demo_showcase_modal','demo_modal','onboarding_wizard'],
