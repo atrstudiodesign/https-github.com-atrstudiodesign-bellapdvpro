@@ -73,6 +73,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   const hideAutopilot = () => { localStorage.setItem('bella_autopilot_widget_visible', 'false'); setAutopilotVisible(false); setIsAiModalOpen(false); };
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
 
   useEffect(() => {
@@ -114,33 +115,105 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   };
 
   const navItems = [
-    { icon: LayoutDashboard, label: 'Dashboard', path: '/' },
-    { icon: Receipt, label: 'Frente de Caixa', path: '/pos', badge: 'F2' },
-    { icon: Calendar, label: 'Agenda', path: '/schedule' },
-    { icon: Users, label: `${config.terminology.client}s`, path: '/clients' },
-    { icon: HeartPulse, label: 'CRM / Funil', path: '/crm' },
-    { icon: UserCircle, label: `${config.terminology.employee}s`, path: '/professionals' },
-    { icon: Briefcase, label: `${config.terminology.service}s`, path: '/services' },
-    ...(config.features.hasAnamnesis ? [{ icon: HeartPulse, label: 'Prontuário Eletrônico', path: '/anamnesis' }] : []),
-    ...(config.features.hasQueue ? [{ icon: Users, label: 'Fila de Atendimento', path: '/queue' }] : []),
-    ...(config.features.hasPackages ? [{ icon: Briefcase, label: 'Pacotes & Sessões', path: '/packages' }] : []),
-    { icon: DollarSign, label: 'Caixa & Financeiro', path: '/finance' },
-    { icon: BarChart3, label: 'Relatórios', path: '/reports' },
-    { icon: Gift, label: 'Fidelidade', path: '/loyalty' },
-    { icon: Globe, label: 'Catálogo & App', path: '/online' },
-    { icon: MonitorSmartphone, label: 'Totem de Autoatendimento', path: '/totem' },
-    { icon: Bot, label: 'Marketing IA', path: '/marketing' },
-    { icon: Sparkles, label: 'Automações', path: '/automations' },
-    { icon: Shield, label: 'Integrações', path: '/integrations' },
-    { icon: ShoppingBag, label: 'Marketplace', path: '/marketplace' },
-    { icon: Settings, label: 'Configurações', path: '/settings' },
+    { icon: LayoutDashboard, label: 'Dashboard', path: '/' , group: 'Operação' },
+    { icon: Receipt, label: 'Frente de Caixa', path: '/pos', badge: 'F2' , group: 'Operação' },
+    { icon: Calendar, label: 'Agenda', path: '/schedule' , group: 'Operação' },
+    { icon: Users, label: `${config.terminology.client}s`, path: '/clients' , group: 'Relacionamento' },
+    { icon: HeartPulse, label: 'CRM / Funil', path: '/crm' , group: 'Relacionamento' },
+    { icon: UserCircle, label: `${config.terminology.employee}s`, path: '/professionals' , group: 'Relacionamento' },
+    { icon: Briefcase, label: `${config.terminology.service}s`, path: '/services' , group: 'Relacionamento' },
+    ...(config.features.hasAnamnesis ? [{ icon: HeartPulse, label: 'Prontuário Eletrônico', path: '/anamnesis' , group: 'Relacionamento' }] : []),
+    ...(config.features.hasQueue ? [{ icon: Users, label: 'Fila de Atendimento', path: '/queue' , group: 'Operação' }] : []),
+    ...(config.features.hasPackages ? [{ icon: Briefcase, label: 'Pacotes & Sessões', path: '/packages' , group: 'Relacionamento' }] : []),
+    { icon: DollarSign, label: 'Caixa & Financeiro', path: '/finance' , group: 'Gestão' },
+    { icon: BarChart3, label: 'Relatórios', path: '/reports' , group: 'Gestão' },
+    { icon: Gift, label: 'Fidelidade', path: '/loyalty' , group: 'Gestão' },
+    { icon: Globe, label: 'Catálogo & App', path: '/online' , group: 'Crescimento' },
+    { icon: MonitorSmartphone, label: 'Totem de Autoatendimento', path: '/totem' , group: 'Crescimento' },
+    { icon: Bot, label: 'Marketing IA', path: '/marketing' , group: 'Crescimento' },
+    { icon: Sparkles, label: 'Automações', path: '/automations' , group: 'Crescimento' },
+    { icon: Shield, label: 'Integrações', path: '/integrations' , group: 'Crescimento' },
+    { icon: ShoppingBag, label: 'Marketplace', path: '/marketplace' , group: 'Crescimento' },
+    { icon: Settings, label: 'Configurações', path: '/settings' , group: 'Sistema' },
   ];
 
   const restrictedRoutes = getRestrictedRoutes();
   const isCurrentRestricted = restrictedRoutes.includes(location.pathname);
 
+  const navGroups = ['Operação', 'Relacionamento', 'Gestão', 'Crescimento', 'Sistema']
+    .map((group) => ({ group, items: navItems.filter((item) => item.group === group) }))
+    .filter((section) => section.items.length > 0);
+
+  const renderNavItem = (item: (typeof navItems)[number], onNavigate?: () => void) => {
+    const isRestrictedByDunning = restrictedRoutes.includes(item.path);
+    const featureMap: Record<string, string> = {
+      '/marketing': 'ia',
+      '/automations': 'automacoes',
+      '/crm': 'crm',
+      '/reports': 'relatorios',
+      '/schedule': 'agenda',
+      '/pos': 'pdv',
+    };
+    const featureKey = featureMap[item.path];
+    const isRestrictedByPlan = (featureKey && user) ? !user.planFeatures.includes(featureKey) : false;
+    const isRestricted = isRestrictedByDunning || isRestrictedByPlan;
+    const tourId = item.path === '/schedule' ? 'tour-schedule'
+      : item.path === '/pos' ? 'tour-pos'
+      : item.path === '/clients' ? 'tour-clients'
+      : item.path === '/finance' ? 'tour-finance'
+      : item.path === '/marketing' ? 'tour-marketing'
+      : undefined;
+
+    if (isRestricted) {
+      return (
+        <div key={item.path} id={tourId} className="flex items-center justify-between px-3 py-2.5 rounded-xl text-sm text-slate-600 opacity-50 cursor-not-allowed border border-transparent" title={isRestrictedByPlan ? "Upgrade seu plano para acessar" : "Bloqueado por inadimplência"}>
+          <div className="flex items-center gap-3">
+            <item.icon className="w-[18px] h-[18px]" />
+            <span className="tracking-wide line-through">{item.label}</span>
+          </div>
+          <Lock className="w-3.5 h-3.5 text-slate-500/50" />
+        </div>
+      );
+    }
+    return (
+      <NavLink
+        key={item.path}
+        id={tourId}
+        to={item.path}
+        onClick={onNavigate}
+        className={({ isActive }) =>
+          cn(
+            "flex items-center justify-between px-3 py-2.5 rounded-xl transition-all duration-200 group text-sm border border-transparent",
+            isActive ? "dash-glass-nav-active font-medium" : "text-slate-400 hover:text-white hover:bg-white/5"
+          )
+        }
+      >
+        <div className="flex items-center gap-3">
+          <item.icon className="w-[18px] h-[18px]" />
+          <span className="tracking-wide">{item.label}</span>
+        </div>
+        {'badge' in item && item.badge && (
+          <span className="text-[10px] bg-white/5 border border-white/10 px-1.5 py-0.5 rounded text-slate-400">
+            {item.badge}
+          </span>
+        )}
+      </NavLink>
+    );
+  };
+
+  const renderGroupedNav = (onNavigate?: () => void) => (
+    <>
+      {navGroups.map((section) => (
+        <div key={section.group} className="mb-4 last:mb-0">
+          <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-sky-300/50">{section.group}</p>
+          <div className="space-y-1">{section.items.map((item) => renderNavItem(item, onNavigate))}</div>
+        </div>
+      ))}
+    </>
+  );
+
   return (
-    <div className="flex h-[100dvh] bg-[#0B0F1A] text-slate-300 overflow-hidden w-full pb-[64px] md:pb-0">
+    <div className="dash-glass-shell flex h-[100dvh] text-slate-300 overflow-hidden w-full pb-[84px] md:pb-0">
       {/* Mobile Drawer Navigation */}
       <AnimatePresence>
         {isMobileMenuOpen && (
@@ -160,7 +233,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed top-0 bottom-0 left-0 w-[280px] bg-[#0F172A] z-50 border-r border-white/5 flex flex-col md:hidden shadow-2xl h-full"
+              className="dash-glass-panel fixed top-3 bottom-3 left-3 w-[280px] z-50 flex flex-col md:hidden rounded-[28px] overflow-hidden"
             >
               {/* Drawer Header */}
               <div className="p-6 flex items-center justify-between border-b border-white/5 h-20">
@@ -177,57 +250,8 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
               </div>
 
               {/* Drawer Scrollable Navigation */}
-              <nav className="flex-1 py-4 px-3 space-y-1 overflow-y-auto hide-scrollbar">
-                {navItems.map((item) => {
-                   const isRestrictedByDunning = restrictedRoutes.includes(item.path);
-                   
-                   const featureMap: Record<string, string> = {
-                      '/marketing': 'ia',
-                      '/automations': 'automacoes',
-                      '/crm': 'crm',
-                      '/reports': 'relatorios',
-                      '/schedule': 'agenda',
-                      '/pos': 'pdv',
-                   };
-                   
-                   const featureKey = featureMap[item.path];
-                   const isRestrictedByPlan = (featureKey && user) ? !user.planFeatures.includes(featureKey) : false;
-                   const isRestricted = isRestrictedByDunning || isRestrictedByPlan;
-
-                   return isRestricted ? (
-                      <div key={item.path} className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-slate-600 opacity-50 cursor-not-allowed border border-transparent">
-                        <div className="flex items-center gap-3">
-                           <item.icon className="w-[18px] h-[18px]" />
-                           <span className="tracking-wide line-through text-slate-500">{item.label}</span>
-                        </div>
-                        <Lock className="w-3.5 h-3.5 text-slate-500/50" />
-                      </div>
-                   ) : (
-                      <NavLink
-                        key={item.path}
-                        to={item.path}
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        className={({ isActive }) =>
-                          cn(
-                            "flex items-center justify-between px-3 py-2.5 rounded-lg transition-all duration-200 group text-sm border border-transparent",
-                            isActive 
-                              ? "bg-cyan-500/10 text-cyan-400 border-cyan-500/30 font-medium" 
-                              : "text-slate-400 hover:text-white hover:bg-white/5"
-                          )
-                        }
-                      >
-                        <div className="flex items-center gap-3">
-                           <item.icon className="w-[18px] h-[18px]" />
-                           <span className="tracking-wide">{item.label}</span>
-                        </div>
-                        {item.badge && (
-                           <span className="text-[10px] bg-white/5 border border-white/10 px-1.5 py-0.5 rounded text-slate-500">
-                             {item.badge}
-                           </span>
-                        )}
-                      </NavLink>
-                   )
-                })}
+              <nav className="flex-1 py-4 px-3 overflow-y-auto hide-scrollbar">
+                {renderGroupedNav(() => setIsMobileMenuOpen(false))}
               </nav>
 
               {/* Drawer Footer */}
@@ -277,76 +301,14 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       </AnimatePresence>
 
       {/* Sidebar */}
-      <aside className="hidden md:flex w-[260px] bg-[#0F172A] border-r border-white/5 flex-col z-20 flex-shrink-0">
+      <aside className="dash-glass-panel hidden md:flex w-[264px] my-3 ml-3 rounded-[28px] overflow-hidden flex-col z-20 flex-shrink-0">
         <div id="tour-welcome-brand" className="p-6 flex flex-col gap-1 border-b border-white/5 h-20 justify-center">
           <Logo size="sm" />
           <span className="text-[10px] text-slate-500 pl-11 -mt-1 uppercase tracking-widest">{config.title || 'Outro Negócio'}</span>
         </div>
 
-        <nav className="flex-1 py-4 px-3 space-y-1 overflow-y-auto hide-scrollbar">
-          {navItems.map((item) => {
-             const isRestrictedByDunning = restrictedRoutes.includes(item.path);
-             
-             // Mapping paths to feature keys defined in auth.ts
-             const featureMap: Record<string, string> = {
-                '/marketing': 'ia',
-                '/automations': 'automacoes',
-                '/crm': 'crm',
-                '/reports': 'relatorios',
-                '/schedule': 'agenda',
-                '/pos': 'pdv',
-             };
-             
-             const featureKey = featureMap[item.path];
-             const isRestrictedByPlan = (featureKey && user) ? !user.planFeatures.includes(featureKey) : false;
-             
-             const isRestricted = isRestrictedByDunning || isRestrictedByPlan;
-
-             const getTourId = (path: string) => {
-               if (path === '/schedule') return 'tour-schedule';
-               if (path === '/pos') return 'tour-pos';
-               if (path === '/clients') return 'tour-clients';
-               if (path === '/finance') return 'tour-finance';
-               if (path === '/marketing') return 'tour-marketing';
-               return undefined;
-             };
-
-             const tourId = getTourId(item.path);
-
-             return isRestricted ? (
-                <div key={item.path} id={tourId} className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-slate-600 opacity-50 cursor-not-allowed border border-transparent" title={isRestrictedByPlan ? "Upgrade seu plano para acessar" : "Bloqueado por inadimplência"}>
-                  <div className="flex items-center gap-3">
-                     <item.icon className="w-[18px] h-[18px]" />
-                     <span className="tracking-wide line-through">{item.label}</span>
-                  </div>
-                  <Lock className="w-3.5 h-3.5 text-slate-500/50" />
-                </div>
-             ) : (
-                <NavLink
-                  key={item.path}
-                  id={tourId}
-                  to={item.path}
-                  className={({ isActive }) =>
-                    cn(
-                      "flex items-center justify-between px-3 py-2.5 rounded-lg transition-all duration-200 group text-sm border border-transparent",
-                      isActive 
-                        ? "bg-cyan-500/10 text-cyan-400 border-cyan-500/30 font-medium" 
-                        : "text-slate-400 hover:text-white hover:bg-white/5"
-                    )
-                  }
-                >
-                  <div className="flex items-center gap-3">
-                     <item.icon className={cn("w-[18px] h-[18px]")} />
-                     <span className="tracking-wide">{item.label}</span>
-                  </div>
-                  {item.badge && (
-                     <span className="text-[10px] bg-white/5 border border-white/10 px-1.5 py-0.5 rounded text-slate-500">
-                       {item.badge}
-                     </span>
-                  )}
-                </NavLink>
-             )
-          })}
+        <nav className="flex-1 py-4 px-3 overflow-y-auto hide-scrollbar">
+          {renderGroupedNav()}
         </nav>
 
         <div className="p-4 border-t border-white/5 flex flex-col gap-2">
@@ -388,7 +350,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-w-0 relative h-full overflow-y-auto overflow-x-hidden hide-scrollbar">
         {/* Top Header - Context Banners based on Status */}
-        <header className="h-[72px] bg-[#0B0F1A] border-b border-white/5 flex items-center justify-between px-4 md:px-6 z-10 shrink-0">
+        <header className="dash-glass-panel sticky top-3 z-30 mx-3 mt-3 md:mx-4 md:mt-4 min-h-[68px] rounded-[24px] flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:px-5 shrink-0">
            
            <div className="flex items-center gap-2 md:gap-4">
               {/* Mobile Menu Button */}
@@ -462,6 +424,34 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
            </div>
            
            <div className="flex items-center gap-2 md:gap-3 shrink-0">
+              <div className="relative shrink-0">
+                <button
+                  onClick={() => setIsNotificationsOpen((open) => !open)}
+                  className="relative p-2 border border-white/10 bg-white/5 hover:bg-white/10 hover:border-cyan-500/30 text-slate-300 hover:text-cyan-300 rounded-xl transition-all shadow-sm cursor-pointer"
+                  title="Notificações"
+                  aria-label="Notificações"
+                  aria-expanded={isNotificationsOpen}
+                >
+                  <Bell className="w-4 h-4" />
+                  {status !== 'ACTIVE' && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400" aria-hidden="true" />}
+                </button>
+                {isNotificationsOpen && (
+                  <div className="dash-glass-panel absolute right-0 top-[calc(100%+10px)] w-72 max-w-[80vw] rounded-2xl p-4 z-40">
+                    <p className="text-sm font-semibold text-white mb-1">Notificações</p>
+                    {status === 'ACTIVE' ? (
+                      <p className="text-xs text-slate-400 leading-relaxed">Nenhuma notificação nova. Avisos da sua assinatura aparecem aqui quando houver algo a regularizar.</p>
+                    ) : (
+                      <p className="text-xs text-amber-300 leading-relaxed">
+                        {status === 'TRIAL' && 'Sua conta está no período de teste gratuito.'}
+                        {status === 'WARNING' && 'Sua assinatura venceu. Regularize para evitar bloqueio.'}
+                        {status === 'BLOCK_PARTIAL' && 'Acesso limitado: recursos avançados bloqueados por pendência de assinatura.'}
+                        {status === 'BLOCK_TOTAL' && 'Sistema suspenso por pendência de assinatura.'}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <button 
                  onClick={openShortcutsModal} 
                  className="flex items-center gap-1.5 px-2.5 py-1.5 border border-white/10 bg-white/5 hover:bg-white/10 hover:border-cyan-500/30 text-slate-300 hover:text-cyan-300 rounded-lg text-xs font-semibold transition-all shadow-sm shrink-0 cursor-pointer"
@@ -518,7 +508,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
         {user?.isDemo && <DemoTopBanner />}
 
         {/* Scrollable Area */}
-        <div className="flex-1 overflow-auto p-8 relative bg-[#010308]/50">
+        <div className="flex-1 overflow-auto p-3 sm:p-5 lg:p-7 relative">
            {isCurrentRestricted ? (
               <div className="h-full flex flex-col items-center justify-center text-center">
                  <div className="w-24 h-24 bg-red-500/10 rounded-full flex items-center justify-center mb-6">
@@ -651,7 +641,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 h-[64px] bg-[#0F172A] border-t border-white/5 z-50 flex items-center justify-around px-2" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <nav className="dash-glass-panel md:hidden fixed bottom-3 left-3 right-3 h-[64px] rounded-[24px] z-50 flex items-center justify-around px-2" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         {[
           { icon: LayoutDashboard, label: 'Início', path: '/' },
           { icon: Clock, label: 'Fila', path: '/queue' },

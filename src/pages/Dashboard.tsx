@@ -1,10 +1,9 @@
 import { useNicheStore, NicheType, NICHE_CONFIGS } from '../store/niche';
 import { useCatalogStore } from '../store/catalog';
-import { 
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
-  BarChart, Bar
+import {
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer
 } from 'recharts';
-import { ArrowUpRight, TrendingUp, Users, Calendar, DollarSign, Sparkles, Trophy, Bot, X, Check, Scissors, HeartPulse, Clock, Sparkle, Plus, Globe } from 'lucide-react';
+import { TrendingUp, Users, Calendar, DollarSign, Sparkles, Bot, X, Plus, Globe, AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, Target } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -12,16 +11,6 @@ import { useNavigate } from 'react-router-dom';
 import { whatsappService } from '../services/whatsappService';
 import { useApiKeysStore } from '../store/apiKeys';
 import { useAuthStore } from '../store/auth';
-
-const mockChartData = [
-  { name: 'Seg', uv: 4000, pv: 2400 },
-  { name: 'Ter', uv: 3000, pv: 1398 },
-  { name: 'Qua', uv: 2000, pv: 9800 },
-  { name: 'Qui', uv: 2780, pv: 3908 },
-  { name: 'Sex', uv: 1890, pv: 4800 },
-  { name: 'Sáb', uv: 2390, pv: 3800 },
-  { name: 'Dom', uv: 3490, pv: 4300 },
-];
 
 import { useTransactionStore } from '../store/transactions';
 import { useClientStore } from '../store/clients';
@@ -33,10 +22,11 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const isDemo = useAuthStore(state => state.user?.isDemo === true);
   
-  const { transactions } = useTransactionStore();
-  const { clients, addClient } = useClientStore();
-  const { appointments } = useAppointmentStore();
-  const { items, addItem } = useCatalogStore();
+  const { transactions, isLoaded: transactionsLoaded } = useTransactionStore();
+  const { clients, addClient, isLoaded: clientsLoaded } = useClientStore();
+  const { appointments, isLoaded: appointmentsLoaded } = useAppointmentStore();
+  const { items, addItem, isLoaded: catalogLoaded } = useCatalogStore();
+  const dashboardLoaded = transactionsLoaded && clientsLoaded && appointmentsLoaded && catalogLoaded;
 
   const [processingAction, setProcessingAction] = useState<string | null>(null);
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
@@ -60,23 +50,101 @@ export default function Dashboard() {
   const hasClients = clients.length > 0;
   const hasSales = transactions.length > 0;
 
-  // Compute real data stats
-  const totalRevenue = transactions.reduce((sum, t) => sum + t.total, 0);
+  // Compute real data stats — only confirmed sales count as revenue.
+  const completedTransactions = transactions.filter((t) => t.status === 'completed');
+  const totalRevenue = completedTransactions.reduce((sum, t) => sum + t.total, 0);
   const activeClients = clients.length;
   const totalAppointments = appointments.length;
-  const averageTicket = totalAppointments > 0 ? totalRevenue / totalAppointments : 0;
-  
+  const averageTicket = completedTransactions.length > 0 ? totalRevenue / completedTransactions.length : 0;
+
   const data = {
      revenue: totalRevenue,
      appointments: totalAppointments,
      activeClients: activeClients,
      averageTicket: averageTicket
   };
-  const chartData = isDemo ? mockChartData : ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((name, day) => ({
+  const chartData = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((name, day) => ({
     name,
-    uv: transactions.filter(t => t.status === 'completed' && new Date(t.date).getDay() === day).reduce((sum, t) => sum + t.total, 0),
-    pv: 0
+    receita: completedTransactions
+      .filter((t) => {
+        const date = new Date(t.date);
+        return !Number.isNaN(date.getTime()) && date.getDay() === day;
+      })
+      .reduce((sum, t) => sum + t.total, 0),
   }));
+  const hasChartData = chartData.some((point) => point.receita > 0);
+  const formatBRL = (value: number) =>
+    value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  // Setup goals derived from real records (no invented revenue target).
+  const setupGoals = [
+    { label: 'Nicho definido', done: hasNiche, detail: config.title },
+    { label: `${config.terminology.service}s cadastrados`, done: hasServices, detail: `${servicesRegistered.length} no catálogo` },
+    { label: `${config.terminology.client}s cadastrados`, done: hasClients, detail: `${clients.length} no cadastro` },
+    { label: 'Vendas confirmadas', done: completedTransactions.length > 0, detail: `${completedTransactions.length} registrada(s)` },
+  ];
+  const setupProgress = Math.round(
+    (setupGoals.filter((goal) => goal.done).length / setupGoals.length) * 100
+  );
+
+  // Attention list derived from records already loaded by this page.
+  const pendingAppointments = appointments.filter((a) => a.status === 'pending');
+  const pendingTransactions = transactions.filter((t) => t.status === 'pending');
+  const lowStockProducts = items.filter(
+    (item) => item.type === 'product' && typeof item.stock === 'number' &&
+      item.stock <= (typeof item.minStock === 'number' ? item.minStock : 0)
+  );
+  const clientsAtRisk = clients.filter(
+    (client) => client.classification === 'RISCO DE PERDA' || client.classification === 'INATIVO'
+  );
+  const attentionItems = [
+    ...(pendingAppointments.length > 0
+      ? [{ label: `${pendingAppointments.length} agendamento(s) aguardando confirmação`, path: '/schedule' }]
+      : []),
+    ...(pendingTransactions.length > 0
+      ? [{ label: `${pendingTransactions.length} venda(s) pendente(s) no caixa`, path: '/finance' }]
+      : []),
+    ...(lowStockProducts.length > 0
+      ? [{ label: `${lowStockProducts.length} produto(s) com estoque baixo ou zerado`, path: '/services' }]
+      : []),
+    ...(clientsAtRisk.length > 0
+      ? [{ label: `${clientsAtRisk.length} ${config.terminology.client.toLowerCase()}(s) em risco de perda ou inativo(s)`, path: '/clients' }]
+      : []),
+    ...(!hasServices
+      ? [{ label: `Nenhum ${config.terminology.service.toLowerCase()} cadastrado ainda`, path: '/services' }]
+      : []),
+    ...(!hasClients
+      ? [{ label: `Nenhum ${config.terminology.client.toLowerCase()} cadastrado ainda`, path: '/clients' }]
+      : []),
+  ];
+
+  // Upcoming agenda from loaded appointments (today onwards when a date exists).
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const upcomingAppointments = appointments
+    .filter((a) => (a.status === 'confirmed' || a.status === 'pending') && (!a.date || a.date.slice(0, 10) >= todayKey))
+    .sort((a, b) => `${a.date ?? todayKey} ${a.time}`.localeCompare(`${b.date ?? todayKey} ${b.time}`))
+    .slice(0, 5);
+  const formatAppointmentDate = (date?: string) => {
+    if (!date) return 'Sem data';
+    const parsed = new Date(`${date.slice(0, 10)}T12:00:00`);
+    return Number.isNaN(parsed.getTime())
+      ? date
+      : parsed.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+  };
+
+  // Top services by quantity in confirmed sales.
+  const serviceQuantities = new Map<string, number>();
+  completedTransactions.forEach((transaction) => {
+    transaction.items.forEach((item) => {
+      serviceQuantities.set(item.name, (serviceQuantities.get(item.name) ?? 0) + item.quantity);
+    });
+  });
+  const topServices = [...serviceQuantities.entries()]
+    .map(([name, quantity]) => ({ name, quantity }))
+    .sort((a, b) => b.quantity - a.quantity)
+    .slice(0, 5);
+  const topServiceMax = topServices[0]?.quantity ?? 0;
 
   const handleConfigIA = () => {
      if (!isDemo) {
@@ -387,11 +455,10 @@ Olá! Analisei as métricas reais do seu **Spa** e elaborei este de relatório d
     }, 1000);
   };
 
-  const stats = [
-    { label: 'Faturamento', value: `R$ ${data?.revenue?.toFixed(2) || '0.00'}`, icon: DollarSign, change: isDemo ? '+23.5%' : '' },
-    { label: `${config.terminology.appointment}s`, value: data?.appointments || 0, icon: Calendar, change: isDemo ? '+18.2%' : '' },
-    { label: `${config.terminology.client}s Ativos`, value: data?.activeClients || 0, icon: Users, change: isDemo ? '+15.7%' : '' },
-    { label: 'Ticket Médio', value: `R$ ${data?.averageTicket?.toFixed(2) || '0.00'}`, icon: TrendingUp, change: isDemo ? '+12.3%' : '' },
+  const sideStats = [
+    { label: `${config.terminology.appointment}s`, value: String(data.appointments), icon: Calendar, hint: `${pendingAppointments.length} aguardando confirmação` },
+    { label: `${config.terminology.client}s cadastrados`, value: String(data.activeClients), icon: Users, hint: clientsAtRisk.length > 0 ? `${clientsAtRisk.length} em risco/inativo(s)` : 'Nenhum em risco registrado' },
+    { label: 'Ticket médio por venda', value: formatBRL(data.averageTicket), icon: TrendingUp, hint: `${completedTransactions.length} venda(s) confirmada(s)` },
   ];
 
   return (
@@ -454,7 +521,7 @@ Olá! Analisei as métricas reais do seu **Spa** e elaborei este de relatório d
       </AnimatePresence>
       
       {/* GUIDED ONBOARDING */}
-      <div className="bg-[#0F172A] border border-cyan-500/30 rounded-2xl p-6 relative overflow-hidden flex flex-col md:flex-row gap-6 items-center justify-between">
+      <div className="dash-glass-card p-6 relative overflow-hidden flex flex-col md:flex-row gap-6 items-center justify-between">
          <div className="absolute top-0 right-0 p-8 opacity-5 pointer-events-none">
             <Sparkles className="w-48 h-48 text-cyan-500" />
          </div>
@@ -693,163 +760,232 @@ Olá! Analisei as métricas reais do seu **Spa** e elaborei este de relatório d
       </AnimatePresence>
 
       {/* Header */}
-      <div className="flex items-end justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-3">
          <div>
             <h1 className="text-2xl font-semibold tracking-tight">Visão Geral</h1>
-            <p className="text-slate-400 text-sm mt-1">Acompanhe a performance da sua {config.title.toLowerCase()}</p>
+            <p className="text-slate-400 text-sm mt-1">
+              Acompanhe a performance da sua {config.title.toLowerCase()}
+              {isDemo ? ' · dados de demonstração' : ''}
+            </p>
          </div>
-         <select className="bg-[#0F172A] border border-white/5 rounded-lg px-4 py-2 text-sm text-slate-300 outline-none focus:border-cyan-500">
-           <option>Últimos 7 dias</option>
-           <option>Este Mês</option>
-           <option>Mês Passado</option>
-         </select>
+         <span className="dash-glass-inset px-4 py-2 text-xs font-medium text-slate-300">
+           Receita confirmada por dia da semana
+         </span>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-         {stats.map((stat, i) => (
-           <motion.div 
-             key={i}
-             initial={{ opacity: 0, y: 20 }}
-             animate={{ opacity: 1, y: 0 }}
-             transition={{ delay: i * 0.1 }}
-             className="bg-[#0F172A] border border-white/5 rounded-2xl p-5 relative overflow-hidden group hover:border-cyan-500/30 transition-all shadow-lg"
-           >
-              <div className="flex justify-between items-start mb-4">
-                 <div className={`p-2 rounded-lg bg-[#1E293B] text-cyan-400 group-hover:bg-cyan-500/20 shadow-[0_0_15px_rgba(34,211,238,0.1)] transition-all`}>
-                    <stat.icon className="w-5 h-5" />
-                 </div>
-                 <div className="flex items-center gap-1 text-cyan-400 text-xs font-medium bg-cyan-500/10 px-2 py-1 rounded-full border border-cyan-500/20">
-                    <ArrowUpRight className="w-3 h-3" />
-                    {stat.change}
-                 </div>
-              </div>
-              <h3 className="text-slate-400 text-xs font-medium uppercase tracking-wider mb-1">{stat.label}</h3>
-              <p className="text-2xl font-semibold font-sans tracking-tight">{stat.value}</p>
-           </motion.div>
-         ))}
-      </div>
-
-      {/* Gamification & Goals */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-         {/* Daily Goal */}
-         {isDemo && <div className="lg:col-span-2 bg-[#0F172A] border border-white/5 rounded-2xl p-6 shadow-lg flex flex-col justify-center relative overflow-hidden">
-             <div className="absolute right-0 top-0 w-64 h-full bg-gradient-to-l from-cyan-500/10 to-transparent pointer-events-none" />
-             <div className="flex justify-between items-end mb-2 relative z-10">
-                <div>
-                   <h3 className="text-sm font-semibold tracking-tight text-white mb-1">Meta Diária de Faturamento</h3>
-                   <p className="text-xs text-slate-400">🚨 <strong className="text-cyan-400">Você pode faturar +R$520 hoje</strong> se seguir as dicas da IA.</p>
-                </div>
-                <div className="text-right">
-                   <p className="text-2xl font-bold text-cyan-400">70%</p>
-                </div>
-             </div>
-             
-             {/* Progress Bar */}
-             <div className="w-full h-3 bg-[#1E293B] rounded-full overflow-hidden relative z-10 mt-2">
-                <div className="h-full bg-gradient-to-r from-cyan-400 to-purple-500 w-[70%] rounded-full shadow-[0_0_10px_rgba(34,211,238,0.5)]" />
-             </div>
-
-             <div className="mt-4 p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-xl flex items-start gap-3 relative z-10">
-                <div className="p-1.5 bg-yellow-500/20 rounded text-yellow-500">
-                   <TrendingUp className="w-4 h-4" />
-                </div>
-                <div>
-                   <p className="text-sm font-semibold text-yellow-500 mb-0.5">Alerta de Performance</p>
-                   <p className="text-xs text-yellow-500/80">Você está 30% abaixo da meta ideal para este horário. <span className="underline cursor-pointer hover:text-yellow-400" onClick={handleGenerateInsights}>Ver sugestões IA</span></p>
-                </div>
-             </div>
-         </div>}
-
-         {/* Gamification / Ranking */}
-         {isDemo && <div className="bg-[#0F172A] border border-white/5 rounded-2xl p-6 shadow-lg flex flex-col justify-center relative overflow-hidden">
-            <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
-               <Trophy className="w-24 h-24 text-yellow-500" />
+      {/* KPI hero + gráfico de área | KPIs laterais */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
+        <motion.section
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="dash-glass-card xl:col-span-2 p-6 relative overflow-hidden"
+          aria-label="Faturamento confirmado"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4 mb-5 relative z-10">
+            <div>
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-sky-300/80">
+                <DollarSign className="w-4 h-4" /> Faturamento confirmado
+              </p>
+              <p className="mt-2 text-4xl font-bold tracking-tight text-white">{dashboardLoaded ? formatBRL(data.revenue) : '—'}</p>
+              <p className="mt-1 text-xs text-slate-400">
+                {dashboardLoaded
+                  ? `${completedTransactions.length} venda(s) confirmada(s) no caixa`
+                  : 'Carregando vendas…'}
+              </p>
             </div>
-            <h3 className="text-sm font-semibold tracking-tight text-white mb-4 relative z-10 flex items-center gap-2">
-               <Trophy className="w-4 h-4 text-yellow-500" /> Destaque do Dia
-            </h3>
-            
-            <div className="flex items-center gap-4 relative z-10">
-               <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-yellow-400 to-orange-500 p-0.5 shadow-[0_0_15px_rgba(234,179,8,0.3)]">
-                  <div className="w-full h-full rounded-full bg-[#1E293B] flex items-center justify-center font-bold text-white overflow-hidden">
-                     <img src="https://i.pravatar.cc/150?u=silvia" alt="Sílvia" className="w-full h-full object-cover" />
-                  </div>
-               </div>
-               <div>
-                  <p className="text-sm font-bold text-white">Sílvia <span className="text-xs bg-yellow-500/20 text-yellow-500 px-2 py-0.5 rounded-full ml-1 border border-yellow-500/30">1º Lugar</span></p>
-                  <p className="text-xs text-slate-400 mt-0.5">R$ 1.250,00 gerados hoje</p>
-               </div>
-            </div>
-
-            <button onClick={() => navigate('/professionals')} className="mt-5 w-full py-2 bg-[#1E293B] hover:bg-[#334155] border border-white/5 text-xs font-semibold text-slate-300 rounded-lg transition-colors">
-               Ver Ranking Completo
+            <button
+              onClick={() => navigate('/finance')}
+              className="flex items-center gap-1.5 text-xs font-semibold text-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer"
+            >
+              Caixa &amp; Financeiro <ArrowRight className="w-3.5 h-3.5" />
             </button>
-         </div>}
+          </div>
+
+          {hasChartData ? (
+            <div className="h-[260px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                  <defs>
+                    <linearGradient id="bellaReceitaFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#22d3ee" stopOpacity={0.45} />
+                      <stop offset="100%" stopColor="#2563eb" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="bellaReceitaStroke" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#38bdf8" />
+                      <stop offset="100%" stopColor="#22d3ee" />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,197,255,0.12)" vertical={false} />
+                  <XAxis dataKey="name" stroke="#94a3b8" tick={{ fill: '#94a3b8', fontSize: 12 }} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#94a3b8" tick={{ fill: '#94a3b8', fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(value: number) => formatBRL(value)} width={92} />
+                  <RechartsTooltip
+                    formatter={(value) => [formatBRL(Number(value ?? 0)), 'Receita confirmada']}
+                    contentStyle={{ backgroundColor: 'rgba(6, 18, 38, 0.92)', border: '1px solid rgba(56,189,248,0.35)', borderRadius: '12px', color: '#e2e8f0' }}
+                  />
+                  <Area type="monotone" dataKey="receita" stroke="url(#bellaReceitaStroke)" strokeWidth={3} fill="url(#bellaReceitaFill)" activeDot={{ r: 6, fill: '#22d3ee', stroke: '#061226', strokeWidth: 2 }} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="dash-glass-inset h-[260px] flex flex-col items-center justify-center text-center px-6">
+              <DollarSign className="w-8 h-8 text-sky-300/60 mb-3" />
+              <p className="text-sm font-semibold text-white">
+                {dashboardLoaded ? 'Nenhuma venda confirmada ainda' : 'Carregando dados do caixa…'}
+              </p>
+              <p className="text-xs text-slate-400 mt-1 max-w-sm">
+                {dashboardLoaded
+                  ? 'O gráfico aparece aqui assim que a primeira venda for registrada no PDV — sem números de exemplo.'
+                  : 'Aguardando os registros da sua empresa.'}
+              </p>
+              {dashboardLoaded && (
+                <button onClick={() => navigate('/pos')} className="mt-4 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer">
+                  Abrir Frente de Caixa
+                </button>
+              )}
+            </div>
+          )}
+        </motion.section>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-5">
+          {sideStats.map((stat, i) => (
+            <motion.div
+              key={stat.label}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.08 * (i + 1) }}
+              className="dash-glass-card p-5"
+            >
+              <div className="flex items-center gap-2 text-sky-300/80">
+                <stat.icon className="w-4 h-4" />
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em]">{stat.label}</h3>
+              </div>
+              <p className="mt-2 text-2xl font-bold tracking-tight text-white">{dashboardLoaded ? stat.value : '—'}</p>
+              <p className="mt-1 text-xs text-slate-400">{dashboardLoaded ? stat.hint : 'Carregando…'}</p>
+            </motion.div>
+          ))}
+        </div>
       </div>
 
-      {/* Charts Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-         
-         <div className="col-span-1 lg:col-span-2 bg-[#0F172A] border border-white/5 rounded-2xl p-6 shadow-lg">
-            <h3 className="text-lg font-semibold tracking-tight mb-6">Receita</h3>
-            <div className="h-[300px] w-full">
-               <ResponsiveContainer width="100%" height="100%">
-                 <LineChart data={chartData}>
-                   <CartesianGrid strokeDasharray="3 3" stroke="#374151" vertical={false} />
-                   <XAxis dataKey="name" stroke="#9CA3AF" tick={{fill: '#9CA3AF', fontSize: 12}} tickLine={false} axisLine={false} />
-                   <YAxis stroke="#9CA3AF" tick={{fill: '#9CA3AF', fontSize: 12}} tickLine={false} axisLine={false} tickFormatter={(value) => `R$${value/1000}k`} />
-                   <RechartsTooltip 
-                     contentStyle={{ backgroundColor: 'rgba(11, 15, 26, 0.9)', borderColor: 'rgba(255, 255, 255, 0.1)', borderRadius: '8px' }}
-                     itemStyle={{ color: '#00FFC6' }}
-                   />
-                   <Line type="monotone" dataKey="uv" stroke="url(#colorUv)" strokeWidth={3} dot={false} activeDot={{ r: 6, fill: '#00FFC6', stroke: '#0B0F1A', strokeWidth: 2 }} />
-                   <defs>
-                     <linearGradient id="colorUv" x1="0" y1="0" x2="1" y2="0">
-                       <stop offset="0%" stopColor="#00E0FF" />
-                       <stop offset="100%" stopColor="#7A5CFF" />
-                     </linearGradient>
-                   </defs>
-                 </LineChart>
-               </ResponsiveContainer>
-            </div>
-         </div>
+      {/* Metas de implantação | Precisa de atenção | Agenda próxima */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <section className="dash-glass-card p-6" aria-label="Metas de implantação">
+          <div className="flex items-start justify-between gap-3 mb-4">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Target className="w-4 h-4 text-cyan-300" /> Metas de implantação
+            </h3>
+            <span className="text-xl font-bold text-cyan-300">{dashboardLoaded ? `${setupProgress}%` : '—'}</span>
+          </div>
+          <div className="w-full h-2.5 rounded-full bg-slate-800/80 overflow-hidden mb-5" role="progressbar" aria-valuenow={setupProgress} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso de implantação">
+            <div className="dash-glass-progress h-full rounded-full transition-all duration-500" style={{ width: `${setupProgress}%` }} />
+          </div>
+          <ul className="space-y-3">
+            {setupGoals.map((goal) => (
+              <li key={goal.label} className="flex items-center justify-between gap-3 text-sm">
+                <span className="flex items-center gap-2 text-slate-300">
+                  {goal.done
+                    ? <CheckCircle2 className="w-4 h-4 text-cyan-300 shrink-0" />
+                    : <span className="w-4 h-4 rounded-full border border-slate-600 shrink-0" aria-hidden="true" />}
+                  {goal.label}
+                </span>
+                <span className="text-xs text-slate-500 text-right">{goal.detail}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-[11px] text-slate-500">Progresso calculado dos registros reais da conta — nenhuma meta de faturamento é presumida.</p>
+        </section>
 
-         <div className="bg-[#0F172A] border border-white/5 rounded-2xl p-6 flex flex-col shadow-lg">
-            <h3 className="text-lg font-semibold tracking-tight mb-2">Serviços Mais Utilizados</h3>
-            <p className="text-xs text-slate-400 mb-6">Top performances da semana</p>
-            
-            <div className="flex-1 h-[250px] w-full">
-               <ResponsiveContainer width="100%" height="100%">
-                 <BarChart data={isDemo ? mockChartData : []} layout="vertical" margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
-                   <XAxis type="number" hide />
-                   <YAxis dataKey="name" type="category" hide />
-                   <RechartsTooltip cursor={{fill: 'rgba(255,255,255,0.05)'}} contentStyle={{ backgroundColor: '#050505', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }} />
-                   <Bar dataKey="pv" fill="#00FFC6" radius={[0, 4, 4, 0]} barSize={20} />
-                 </BarChart>
-               </ResponsiveContainer>
+        <section className="dash-glass-card p-6" aria-label="Precisa de atenção">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-white mb-4">
+            <AlertTriangle className="w-4 h-4 text-amber-300" /> Precisa de atenção
+          </h3>
+          {!dashboardLoaded ? (
+            <p className="text-sm text-slate-400">Carregando registros…</p>
+          ) : attentionItems.length === 0 ? (
+            <div className="flex items-start gap-3 text-sm text-slate-300">
+              <CheckCircle2 className="w-5 h-5 text-cyan-300 shrink-0" />
+              <p>Nada pendente nos registros carregados: sem agendamento aguardando confirmação, venda pendente ou estoque baixo.</p>
             </div>
-            
-            {!isDemo && <p className="text-xs text-slate-400">Sem serviços registrados nesta semana.</p>}
-            {isDemo && <div className="mt-4 space-y-3">
-               <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-300 flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-cyan-500"></div>Corte Degradê</span>
-                  <span className="font-medium">120</span>
-               </div>
-               <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-300 flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-cyan-500/60"></div>Barba</span>
-                  <span className="font-medium">95</span>
-               </div>
-               <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-300 flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-cyan-500/30"></div>Sobrancelha</span>
-                  <span className="font-medium">45</span>
-               </div>
-            </div>}
-         </div>
+          ) : (
+            <ul className="space-y-2">
+              {attentionItems.map((item) => (
+                <li key={item.label}>
+                  <button
+                    onClick={() => navigate(item.path)}
+                    className="dash-glass-inset w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-sm text-slate-200 hover:border-amber-300/40 transition-colors cursor-pointer"
+                  >
+                    <span>{item.label}</span>
+                    <ArrowRight className="w-4 h-4 text-amber-300 shrink-0" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="dash-glass-card p-6" aria-label="Agenda próxima">
+          <div className="flex items-start justify-between gap-3 mb-4">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+              <CalendarClock className="w-4 h-4 text-cyan-300" /> Agenda próxima
+            </h3>
+            <button onClick={() => navigate('/schedule')} className="flex items-center gap-1 text-xs font-semibold text-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer">
+              Ver agenda <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {!dashboardLoaded ? (
+            <p className="text-sm text-slate-400">Carregando agendamentos…</p>
+          ) : upcomingAppointments.length === 0 ? (
+            <p className="text-sm text-slate-400">Nenhum agendamento confirmado ou pendente a partir de hoje. Novos horários aparecem aqui automaticamente.</p>
+          ) : (
+            <ul className="space-y-2">
+              {upcomingAppointments.map((appointment) => (
+                <li key={appointment.id} className="dash-glass-inset px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm font-semibold text-white truncate">{appointment.client}</span>
+                    <span className="text-xs font-semibold text-cyan-300 shrink-0">
+                      {formatAppointmentDate(appointment.date)} · {appointment.time}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5 truncate">
+                    {appointment.service}{appointment.employee ? ` · ${appointment.employee}` : ''}
+                    {appointment.status === 'pending' ? ' · aguardando confirmação' : ''}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
-      
+
+      {/* Serviços mais vendidos (quantidade em vendas confirmadas) */}
+      <section className="dash-glass-card p-6" aria-label="Itens mais vendidos">
+        <h3 className="text-sm font-semibold text-white">Itens mais vendidos</h3>
+        <p className="text-xs text-slate-400 mt-1 mb-5">Quantidade somada nas vendas confirmadas registradas no caixa.</p>
+        {!dashboardLoaded ? (
+          <p className="text-sm text-slate-400">Carregando vendas…</p>
+        ) : topServices.length === 0 ? (
+          <p className="text-sm text-slate-400">Nenhum item vendido ainda. O ranking aparece após a primeira venda confirmada.</p>
+        ) : (
+          <ul className="space-y-4">
+            {topServices.map((service) => (
+              <li key={service.name}>
+                <div className="flex items-center justify-between gap-3 text-sm mb-1.5">
+                  <span className="text-slate-200 truncate">{service.name}</span>
+                  <span className="font-semibold text-cyan-300 shrink-0">{service.quantity}×</span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-slate-800/80 overflow-hidden">
+                  <div
+                    className="dash-glass-progress h-full rounded-full"
+                    style={{ width: `${topServiceMax > 0 ? Math.round((service.quantity / topServiceMax) * 100) : 0}%` }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       {/* AI INSIGHTS PANEL */}
-      <div className="bg-[#0F172A] border border-purple-500/30 bg-purple-500/5 rounded-2xl p-6 md:p-8 relative overflow-hidden mt-2 shadow-[0_0_20px_rgba(122,92,255,0.1)]">
+      <div className="dash-glass-card p-6 md:p-8 relative overflow-hidden mt-2">
          <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
             <Sparkles className="w-32 h-32 text-purple-500" />
          </div>
@@ -870,41 +1006,11 @@ Olá! Analisei as métricas reais do seu **Spa** e elaborei este de relatório d
                </button>
             </div>
             
-            {isDemo ? <div className="md:w-2/3 grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
-               <div className="bg-[#050B14]/80 border border-purple-500/20 rounded-xl p-5 shadow-inner">
-                  <div className="flex justify-between items-start mb-2">
-                     <span className="text-[10px] uppercase font-bold tracking-widest text-red-400 bg-red-400/10 px-2 py-0.5 rounded border border-red-500/20">Alerta de Queda</span>
-                     <TrendingUp className="w-4 h-4 text-slate-500" />
-                  </div>
-                  <h4 className="text-sm font-semibold text-white mb-2 leading-snug">Seu faturamento cai toda Segunda-feira.</h4>
-                  <p className="text-xs text-slate-400 mb-3">Recomendação: Ativar promoção "Segunda com Desconto" no módulo de Marketing para atrair {config.terminology.client}s ociosos.</p>
-                  <button 
-                    onClick={() => handleAction('solution')}
-                    disabled={processingAction === 'solution'}
-                    className="text-[10px] px-3 py-1.5 bg-purple-600/20 text-purple-400 border border-purple-500/30 font-bold uppercase tracking-widest rounded transition-colors hover:bg-purple-600/30 disabled:opacity-50">
-                    {processingAction === 'solution' ? 'Aplicando...' : 'Aplicar Solução'}
-                  </button>
-               </div>
-
-               <div className="bg-[#050B14]/80 border border-purple-500/20 rounded-xl p-5 shadow-inner">
-                  <div className="flex justify-between items-start mb-2">
-                     <span className="text-[10px] uppercase font-bold tracking-widest text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded border border-emerald-500/20">Previsão de Churn</span>
-                     <Users className="w-4 h-4 text-slate-500" />
-                  </div>
-                  <h4 className="text-sm font-semibold text-white mb-2 leading-snug">O cliente "João Paulo" está 60 dias sem voltar.</h4>
-                  <p className="text-xs text-slate-400 mb-3">Recomendação da IA: Oferecer cupom de desconto de 15% para retorno e enviar mensagem via WhatsApp.</p>
-                  <button 
-                    onClick={() => handleAction('message')}
-                    disabled={processingAction === 'message'}
-                    className="text-[10px] px-3 py-1.5 bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 font-bold uppercase tracking-widest rounded transition-colors hover:bg-emerald-600/30 disabled:opacity-50">
-                    {processingAction === 'message' ? 'Enviando...' : 'Enviar Cupom de Retorno'}
-                  </button>
-               </div>
-            </div> : <div className="md:w-2/3 rounded-xl border border-purple-500/20 bg-[#050B14]/80 p-5 text-sm text-slate-300">
+            <div className="dash-glass-inset md:w-2/3 p-5 text-sm text-slate-300">
               {transactions.length || appointments.length
                 ? 'Gere um relatório baseado nas transações e agendamentos da sua empresa.'
                 : 'Os insights aparecerão quando sua empresa registrar vendas e agendamentos.'}
-            </div>}
+            </div>
          </div>
       </div>
     </div>
