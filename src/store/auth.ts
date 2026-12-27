@@ -152,12 +152,14 @@ async function hydrateFirebaseUser(firebaseUser: typeof auth.currentUser) {
       return;
     }
     // Resolve the tenant before allowing protected routes or subscriptions.
-    // A fallback companyId=uid is only valid for a genuinely missing profile.
+    // A missing Firestore profile cannot establish a merchant session.
     useAuthStore.setState({ isAuthReady: false, authError: null });
     let profile: Record<string, any> = {};
+    let profileExists=false;
     try {
       const snapshot = await getDoc(doc(db, 'users', firebaseUser.uid));
-      if (snapshot.exists()) profile = snapshot.data();
+      profileExists=snapshot.exists();
+      if (profileExists) profile = snapshot.data();
     } catch (error) {
       console.error('Cannot verify company membership:', error);
       if (version === authChangeVersion) {
@@ -170,14 +172,32 @@ async function hydrateFirebaseUser(firebaseUser: typeof auth.currentUser) {
     const displayName = firebaseUser.displayName || (email ? email.split('@')[0] : 'Usuário');
     const isPlatformAdmin = await hasPlatformAdminClaim(firebaseUser);
     if (version !== authChangeVersion || auth.currentUser?.uid !== firebaseUser.uid) return;
+    if(!profileExists && !isPlatformAdmin){
+      failAuth('Cadastro não provisionado. Contate o suporte para concluir a ativação.');
+      return;
+    }
 
+    const tenantId=typeof profile.companyId === 'string' && profile.companyId ? profile.companyId : firebaseUser.uid;
+    // Merchant access must be backed by an existing non-client-writable license.
+    // Employees retain their independent restricted portal and the platform admin
+    // still requires the verified custom claim.
+    if(!isPlatformAdmin && profile.role !== 'employee'){
+      try {
+        const license=await getDoc(doc(db,'company_licenses',tenantId));
+        if(version !== authChangeVersion || auth.currentUser?.uid !== firebaseUser.uid)return;
+        if(!license.exists()){failAuth('Licença da empresa ainda não provisionada. Contate o suporte.');return;}
+      }catch(error){
+        if(version===authChangeVersion)failAuth('Não foi possível verificar a licença da empresa. Tente novamente.');
+        return;
+      }
+    }
     const userData: AuthUser = {
       id: firebaseUser.uid,
       email,
       name: displayName,
       role: isPlatformAdmin || profile.role === 'admin' ? 'admin' : profile.role === 'employee' ? 'employee' : 'client',
       isPlatformAdmin,
-      companyId: typeof profile.companyId === 'string' && profile.companyId ? profile.companyId : firebaseUser.uid,
+      companyId: tenantId,
       avatar: firebaseUser.photoURL || undefined,
       planFeatures: Array.isArray(profile.planFeatures) ? profile.planFeatures : DEFAULT_FEATURES,
       isDemo: false

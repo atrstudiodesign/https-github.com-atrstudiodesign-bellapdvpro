@@ -12,8 +12,8 @@ after(async () => env.cleanup());
 const token = { firebase: { sign_in_provider: 'google.com' } };
 const a = env.authenticatedContext('companyA', token).firestore();
 const b = env.authenticatedContext('companyB', token).firestore();
-const adminA = env.authenticatedContext('adminA', { ...token, admin: true }).firestore();
-const adminB = env.authenticatedContext('adminB', { ...token, admin: true }).firestore();
+const adminA = env.authenticatedContext('adminA', { ...token, admin: true, email:'tramposshop@gmail.com', email_verified:true }).firestore();
+const adminB = env.authenticatedContext('adminB', { ...token, admin: true, email:'agtramposof@gmail.com', email_verified:true }).firestore();
 const anonymous = env.authenticatedContext('anon', { firebase: { sign_in_provider: 'anonymous' } }).firestore();
 const guest = env.unauthenticatedContext().firestore();
 
@@ -76,6 +76,10 @@ test('duas claims administrativas acessam dados globais; flag de perfil não bas
   }
   const forged = env.authenticatedContext('fakeAdmin', token).firestore();
   await assertFails(getDoc(doc(forged, 'clients/clientA')));
+  const missingEmail=env.authenticatedContext('adminNoEmail',{...token,admin:true}).firestore();
+  const wrongEmail=env.authenticatedContext('adminWrongEmail',{...token,admin:true,email:'wrong@example.invalid'}).firestore();
+  const missingClaim=env.authenticatedContext('adminNoClaim',{...token,email:'tramposshop@gmail.com'}).firestore();
+  for(const denied of [missingEmail,wrongEmail,missingClaim]) await assertFails(getDoc(doc(denied,'clients/clientA')));
 });
 
 test('visitante e login anônimo não leem dados das empresas', async () => {

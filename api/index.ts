@@ -11,6 +11,7 @@ import compression from 'compression';
 import http from 'http';
 import { createVerify, X509Certificate, randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
+import { trialProvisionReady, provisionTrial, safeTrialError } from '../server/bellaTrial.js';
 
 // --- SAAS EVENT BUS (ORIENTAÇÃO A EVENTOS) ---
 const eventBus = new EventEmitter();
@@ -160,7 +161,7 @@ app.use(express.json({ limit: '256kb' }));
 // Best-effort per-instance throttle; serverless instances do not share counters.
 // A distributed Redis/Upstash limiter is still required for strict global quotas.
 const apiThrottle = new Map<string, { count: number; reset: number }>();
-app.use(['/api/ai', '/api/gemini', '/api/auth'], (req, res, next) => {
+app.use(['/api/ai', '/api/gemini', '/api/auth', '/api/trial'], (req, res, next) => {
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const key = ip + ':' + req.baseUrl;
   const now = Date.now();
@@ -283,7 +284,7 @@ app.use('/api', async (req, res, next) => {
     return res.status(401).json({ error: 'Identidade não verificada.' });
   }
   const tenantId = typeof claims.companyId === 'string' && claims.companyId ? claims.companyId : claims.sub;
-  (req as any).firebaseUser = { uid: claims.sub, email: claims.email, admin: claims.admin === true, companyId: tenantId, provider: claims.firebase?.sign_in_provider };
+  (req as any).firebaseUser = { uid: claims.sub, email: claims.email, admin: claims.admin === true, companyId: tenantId, provider: claims.firebase?.sign_in_provider, authTime: claims.auth_time };
   if (req.path === '/auth/me') return next();
 
   const companyId = tenantId;
@@ -497,6 +498,24 @@ app.use('/api', async (req, res, next) => {
 
   app.get('/api/auth/me', (req, res) => {
     res.json({ user: (req as any).firebaseUser });
+  });
+
+  // Public readiness is boolean only; it avoids creating Firebase Auth accounts
+  // when the trusted provisioning backend has not been configured.
+  app.get('/api/public/trial-readiness', (_req,res)=>{
+    res.setHeader('Cache-Control','no-store');
+    const ready=trialProvisionReady(FIREBASE_PROJECT_ID);
+    res.status(ready?200:503).json({ready});
+  });
+  app.post('/api/trial/provision', async (req,res)=>{
+    res.setHeader('Cache-Control','no-store');
+    try {
+      const result=await provisionTrial(FIREBASE_PROJECT_ID,(req as any).firebaseUser,req.body);
+      res.status(201).json(result);
+    } catch(error){
+      const safe=safeTrialError(error);
+      res.status(safe.status).json({code:safe.code,error:safe.status===409?'Cadastro existente ou pendente de revisão.':'Não foi possível ativar o teste com segurança. Contate o suporte.'});
+    }
   });
 
   // Appointments (Simula disparo de evento)
